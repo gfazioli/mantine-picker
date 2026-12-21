@@ -138,7 +138,8 @@ export const PickerGroup = factory<PickerGroupFactory>((_props) => {
   setGroupValueRef.current = setGroupValue;
 
   // What each named column shows: it fills the columns the value does not name yet, and it
-  // wins for a column with its own value, since that is what the column shows.
+  // wins for a column with its own value, since that is what the column shows. Its keys are the
+  // mounted columns.
   const shownRef = useRef<PickerGroupValue>({});
   const ownRef = useRef<PickerGroupValue>({});
 
@@ -148,12 +149,16 @@ export const PickerGroup = factory<PickerGroupFactory>((_props) => {
     const named = Object.fromEntries(
       Object.entries(latestValueRef.current).filter(([, entry]) => entry !== undefined)
     );
-    const next = {
+    const merged = {
       ...shownRef.current,
       ...named,
       ...ownRef.current,
       [name]: pickerValue,
     };
+    // One key per mounted column: a column that unmounted leaves the value, controlled or not.
+    const next = Object.fromEntries(
+      Object.entries(merged).filter(([key]) => key === name || key in shownRef.current)
+    );
     latestValueRef.current = next;
     setGroupValueRef.current(next);
   }, []);
