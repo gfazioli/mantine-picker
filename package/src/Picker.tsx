@@ -670,6 +670,21 @@ export const Picker = polymorphicFactory<PickerFactory>((_props) => {
   const shownItem = _value !== undefined ? data[selectedIndex] : data[centredIndex];
   const registerPicker = group?.registerPicker;
   const unregisterPicker = group?.unregisterPicker;
+  // A column joins the group as it renders, so a change another column reports in the commit that
+  // mounts this one keeps its key; the effect joins again after a StrictMode remount, and leaves
+  // when the column unmounts.
+  const joinGroup = group?.joinGroup;
+  const leaveGroup = group?.leaveGroup;
+  if (joinGroup && groupName !== undefined) {
+    joinGroup(groupName);
+  }
+  useIsomorphicEffect(() => {
+    if (!joinGroup || !leaveGroup || groupName === undefined) {
+      return undefined;
+    }
+    joinGroup(groupName);
+    return () => leaveGroup(groupName);
+  }, [joinGroup, leaveGroup, groupName]);
   const ownValue = value !== undefined;
   useEffect(() => {
     if (!registerPicker || !unregisterPicker || groupName === undefined) {

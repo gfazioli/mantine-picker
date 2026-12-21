@@ -1558,6 +1558,64 @@ describe('Picker', () => {
       }
     );
 
+    // From 24 h to 12 h in one update: the hours are replaced, so the hour column reports its new
+    // item from the commit that mounts the period column with its value. StrictMode remounts the
+    // columns' effects, as the docs site's dev server does.
+    it.each([false, true])(
+      'keeps the key of a column that mounts in the same commit as a change (StrictMode: %s)',
+      (strict) => {
+        jest.useFakeTimers();
+        const onChange = jest.fn();
+        const h24 = Array.from({ length: 24 }, (_, i) => String(i).padStart(2, '0'));
+        const h12 = Array.from({ length: 12 }, (_, i) => String(i + 1).padStart(2, '0'));
+        function Hours() {
+          const [twelve, setTwelve] = React.useState(false);
+          const [value, setValue] = React.useState<Record<string, unknown>>({ hour: '15' });
+          return (
+            <>
+              <Picker.Group
+                value={value}
+                onChange={(next) => {
+                  onChange(next);
+                  setValue(next);
+                }}
+              >
+                <Picker name="hour" data={twelve ? h12 : h24} loop={false} />
+                {twelve && <Picker name="period" data={['AM', 'PM']} loop={false} />}
+              </Picker.Group>
+              <button
+                type="button"
+                onClick={() => {
+                  setTwelve(true);
+                  setValue((v) => ({ ...v, period: 'PM' }));
+                }}
+              >
+                12h
+              </button>
+            </>
+          );
+        }
+        const { container, getByRole } = render(
+          strict ? (
+            <React.StrictMode>
+              <Hours />
+            </React.StrictMode>
+          ) : (
+            <Hours />
+          )
+        );
+        fireEvent.click(getByRole('button', { name: '12h' }));
+        act(() => {
+          jest.advanceTimersByTime(1000);
+        });
+        jest.useRealTimers();
+        expect(onChange.mock.calls[0]).toEqual([{ hour: '12', period: 'PM' }]);
+        expect(
+          listboxes(container).map((box) => box.querySelector('[data-selected]')?.textContent)
+        ).toEqual(['12', 'PM']);
+      }
+    );
+
     it("reports a column's own value, not the group's, in onChange", () => {
       const onChange = jest.fn();
       const { container } = render(
