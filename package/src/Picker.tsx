@@ -1239,22 +1239,18 @@ export const Picker = polymorphicFactory<PickerFactory>((_props) => {
       const delta = point - lastPointRef.current;
       const timeDelta = currentTime - lastMoveTime.current;
 
-      const itemOffsetRatio = delta / itemSizePx;
-
-      setCurrentPosition((prev) => {
-        let newPosition = prev - itemOffsetRatio;
-        newPosition = clampPosition(newPosition);
-
-        if (timeDelta > 0) {
-          const positionDelta = newPosition - lastMovePosition.current;
-          velocityRef.current = (positionDelta / timeDelta) * 16;
-        }
-
-        lastMovePosition.current = newPosition;
-        lastMoveTime.current = currentTime;
-
-        return newPosition;
-      });
+      // The position and the velocity are computed here, from the latest position, not in a
+      // state updater: React.StrictMode calls an updater twice, and the second call would read the
+      // velocity's own write back as a standstill. The ref moves at once, so moves that arrive
+      // before React renders add up.
+      const newPosition = clampPosition(currentPositionRef.current - delta / itemSizePx);
+      if (timeDelta > 0) {
+        velocityRef.current = ((newPosition - lastMovePosition.current) / timeDelta) * 16;
+      }
+      lastMovePosition.current = newPosition;
+      lastMoveTime.current = currentTime;
+      currentPositionRef.current = newPosition;
+      setCurrentPosition(newPosition);
 
       lastPointRef.current = point;
     },
