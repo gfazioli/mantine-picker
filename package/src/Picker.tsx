@@ -592,13 +592,14 @@ export const Picker = polymorphicFactory<PickerFactory>((_props) => {
   const shownItem = data[selectedIndex];
   const registerPicker = group?.registerPicker;
   const unregisterPicker = group?.unregisterPicker;
+  const ownValue = value !== undefined;
   useEffect(() => {
     if (!registerPicker || !unregisterPicker || groupName === undefined) {
       return undefined;
     }
-    registerPicker(groupName, shownItem);
+    registerPicker(groupName, shownItem, ownValue);
     return () => unregisterPicker(groupName);
-  }, [registerPicker, unregisterPicker, groupName, shownItem]);
+  }, [registerPicker, unregisterPicker, groupName, shownItem, ownValue]);
 
   // Reference to the container element
   const containerRef = useRef<HTMLDivElement>(null);

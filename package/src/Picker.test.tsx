@@ -656,6 +656,18 @@ describe('Picker', () => {
       );
       expect(selected(listboxes(container)[0])).toBe('11');
     });
+
+    it("reports a column's own value, not the group's, in onChange", () => {
+      const onChange = jest.fn();
+      const { container } = render(
+        <Picker.Group defaultValue={{ hours: '08' }} loop={false} onChange={onChange}>
+          <Picker name="hours" data={hours} value="11" />
+          <Picker name="minutes" data={minutes} />
+        </Picker.Group>
+      );
+      press(listboxes(container)[1], 'ArrowDown');
+      expect(onChange).toHaveBeenLastCalledWith({ hours: '11', minutes: '15' });
+    });
   });
 
   describe('onLoadMore and the bounded render window (#27)', () => {

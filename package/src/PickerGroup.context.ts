@@ -49,8 +49,11 @@ export interface PickerGroupContextValue {
   sharedProps: Partial<PickerGroupSharedProps>;
   /** A named Picker's selection changed. */
   onPickerChange: (name: string, value: unknown) => void;
-  /** A named Picker reports the item it shows, so the group's onChange carries every column. */
-  registerPicker: (name: string, value: unknown) => void;
+  /**
+   * A named Picker reports the item it shows, so the group's onChange carries every column;
+   * `own` when the column has its own `value`, which then wins over the group's.
+   */
+  registerPicker: (name: string, value: unknown, own: boolean) => void;
   unregisterPicker: (name: string) => void;
 }
 

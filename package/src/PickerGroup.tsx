@@ -137,21 +137,34 @@ export const PickerGroup = factory<PickerGroupFactory>((_props) => {
   const setGroupValueRef = useRef(setGroupValue);
   setGroupValueRef.current = setGroupValue;
 
-  // What each named column shows, for the columns the value does not name yet.
+  // What each named column shows: it fills the columns the value does not name yet, and it
+  // wins for a column with its own value, since that is what the column shows.
   const shownRef = useRef<PickerGroupValue>({});
+  const ownRef = useRef<PickerGroupValue>({});
 
   const onPickerChange = useCallback((name: string, pickerValue: unknown) => {
-    const next = { ...shownRef.current, ...latestValueRef.current, [name]: pickerValue };
+    const next = {
+      ...shownRef.current,
+      ...latestValueRef.current,
+      ...ownRef.current,
+      [name]: pickerValue,
+    };
     latestValueRef.current = next;
     setGroupValueRef.current(next);
   }, []);
 
-  const registerPicker = useCallback((name: string, shown: unknown) => {
+  const registerPicker = useCallback((name: string, shown: unknown, own: boolean) => {
     shownRef.current[name] = shown;
+    if (own) {
+      ownRef.current[name] = shown;
+    } else {
+      delete ownRef.current[name];
+    }
   }, []);
 
   const unregisterPicker = useCallback((name: string) => {
     delete shownRef.current[name];
+    delete ownRef.current[name];
   }, []);
 
   const context = useMemo<PickerGroupContextValue>(
