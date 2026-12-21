@@ -1706,18 +1706,20 @@ export const Picker = polymorphicFactory<PickerFactory>((_props) => {
           undefined
         }
       >
+        {/* Read by screen readers only. The module's class is applied outside the Styles API, so
+            `unstyled` and `classNames` cannot put these back in the layout. */}
         {label && id && (
-          <div id={`${id}-label`} className="sr-only">
+          <div id={`${id}-label`} className={classes['sr-only']}>
             {label}
           </div>
         )}
         {description && id && (
-          <div id={`${id}-description`} className="sr-only">
+          <div id={`${id}-description`} className={classes['sr-only']}>
             {description}
           </div>
         )}
         {keyboardHint && id && (
-          <div id={`${id}-hint`} className="sr-only">
+          <div id={`${id}-hint`} className={classes['sr-only']}>
             {keyboardHint}
           </div>
         )}
