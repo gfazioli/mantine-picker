@@ -436,6 +436,98 @@ describe('Picker', () => {
     });
   });
 
+  describe('data replaced under the value (#71)', () => {
+    const cities: Record<string, string[]> = {
+      Italy: ['Rome', 'Milan', 'Naples', 'Turin', 'Palermo'],
+      France: ['Paris', 'Lyon', 'Marseille', 'Toulouse'],
+    };
+    const selected = (listbox: HTMLElement) =>
+      listbox.querySelector('[data-selected]')?.textContent ?? null;
+
+    beforeEach(() => {
+      jest.useFakeTimers();
+    });
+
+    afterEach(() => {
+      jest.useRealTimers();
+    });
+
+    // An uncontrolled group with linked columns: the city column's data follows the country.
+    const linked = (city: string) => {
+      const onChange = jest.fn();
+      function Linked() {
+        const [country, setCountry] = React.useState('Italy');
+        return (
+          <Picker.Group
+            loop={false}
+            defaultValue={{ country: 'Italy', city }}
+            onChange={(next) => {
+              onChange(next);
+              setCountry(String(next.country));
+            }}
+          >
+            <Picker name="country" data={Object.keys(cities)} />
+            <Picker name="city" data={cities[country]} />
+          </Picker.Group>
+        );
+      }
+      const { container } = render(<Linked />);
+      const [countryBox, cityBox] = Array.from(
+        container.querySelectorAll<HTMLElement>('[role="listbox"]')
+      );
+      fireEvent.keyDown(countryBox, { key: 'ArrowDown' });
+      act(() => {
+        jest.advanceTimersByTime(1000);
+      });
+      return { onChange, cityBox };
+    };
+
+    it('snaps to the last item when the value was past the end of the new data', () => {
+      const { onChange, cityBox } = linked('Palermo');
+      expect(selected(cityBox)).toBe('Toulouse');
+      expect(onChange).toHaveBeenLastCalledWith({ country: 'France', city: 'Toulouse' });
+    });
+
+    it('takes the item on screen when the value left the data', () => {
+      const { onChange, cityBox } = linked('Rome');
+      expect(selected(cityBox)).toBe('Paris');
+      expect(onChange).toHaveBeenLastCalledWith({ country: 'France', city: 'Paris' });
+    });
+
+    it('shows the value when its data arrives after it', () => {
+      const onChange = jest.fn();
+      function Async() {
+        const [data, setData] = React.useState<string[]>([]);
+        return (
+          <>
+            <Picker data={data} defaultValue="Naples" loop={false} onChange={onChange} />
+            <button type="button" onClick={() => setData(cities.Italy)}>
+              load
+            </button>
+          </>
+        );
+      }
+      const { container, getByRole } = render(<Async />);
+      fireEvent.click(getByRole('button', { name: 'load' }));
+      expect(selected(container.querySelector<HTMLElement>('[role="listbox"]')!)).toBe('Naples');
+      expect(onChange).not.toHaveBeenCalled();
+    });
+
+    it('keeps a single item on screen with the default loop', () => {
+      const onChange = jest.fn();
+      const { container } = render(<Picker data={['Only']} onChange={onChange} />);
+      const listbox = container.querySelector<HTMLElement>('[role="listbox"]')!;
+      for (const key of ['ArrowDown', 'ArrowUp', 'PageDown']) {
+        fireEvent.keyDown(listbox, { key });
+        act(() => {
+          jest.advanceTimersByTime(1000);
+        });
+        expect(selected(listbox)).toBe('Only');
+      }
+      expect(onChange).not.toHaveBeenCalled();
+    });
+  });
+
   describe('option ids', () => {
     it('gives each item one id when a loop is shorter than the window', () => {
       const { container } = render(
