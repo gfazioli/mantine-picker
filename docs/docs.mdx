@@ -78,7 +78,7 @@ It is called once per edge for each length of `data`: if there is nothing more t
 
 ## Scroll lifecycle
 
-Pass `onScrollStart` and `onScrollEnd` to react to interaction boundaries — useful for analytics, haptic feedback, or coordinating multiple pickers in a group. A single continuous interaction (drag → momentum, or wheel + animated snap) only fires the pair once: `onScrollStart` triggers when the picker leaves the idle state, `onScrollEnd` fires when every internal animation, momentum, drag and wheel debounce has settled.
+Pass `onScrollStart` and `onScrollEnd` to react to interaction boundaries — useful for analytics, haptic feedback, or coordinating multiple pickers in a group. A single continuous interaction (drag → momentum, or wheel + animated snap) only fires the pair once: `onScrollStart` triggers when the picker leaves the idle state, `onScrollEnd` fires when every internal animation, momentum, drag and wheel debounce has settled, after `onChange` has reported the item the wheel settled on, so a popover that closes on `onScrollEnd` keeps the chosen item.
 
 <Demo data={demos.pickerScrollEvents} />
 

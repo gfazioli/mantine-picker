@@ -218,6 +218,41 @@ describe('Picker', () => {
 
       expect(container.querySelector('[role="listbox"]')).toBeTruthy();
     });
+
+    // By onScrollEnd, onChange has reported the item the wheel settled on, however it got there.
+    it.each(['key', 'wheel', 'drag'])('reports the item before onScrollEnd after a %s', (input) => {
+      jest.useFakeTimers();
+      const log: unknown[] = [];
+      const { container } = render(
+        <Picker
+          data={sampleData}
+          defaultValue="Cherry"
+          loop={false}
+          onChange={(next) => log.push(next)}
+          onScrollEnd={() => log.push('end')}
+        />
+      );
+      const listbox = container.querySelector<HTMLElement>('[role="listbox"]')!;
+      if (input === 'key') {
+        fireEvent.keyDown(listbox, { key: 'ArrowDown' });
+      } else if (input === 'wheel') {
+        for (let step = 0; step < 5; step++) {
+          fireEvent.wheel(listbox, { deltaY: 100 });
+        }
+      } else {
+        fireEvent.mouseDown(listbox, { clientY: 100 });
+        fireEvent.mouseMove(window, { clientY: 60 });
+        act(() => {
+          jest.advanceTimersByTime(100);
+        });
+        fireEvent.mouseUp(window, { clientY: 60 });
+      }
+      act(() => {
+        jest.advanceTimersByTime(2000);
+      });
+      jest.useRealTimers();
+      expect(log).toEqual(['Date', 'end']);
+    });
   });
 
   describe('hapticFeedback (#26)', () => {
@@ -913,12 +948,66 @@ describe('Picker', () => {
       }
     );
 
-    // A parent that sets its value from onScrollEnd (a minimum it holds, a reset): the glide has
-    // stopped but not yet reported its item, and the value set there wins over it.
+    // A fast upward flick from 300 px, released at once: the wheel glides on for twenty items and
+    // more. Frame by frame until the glide's last frame, when its report is still to come.
+    const flickToGlideEnd = (listbox: HTMLElement) => {
+      fireEvent.mouseDown(listbox, { clientY: 300 });
+      for (let step = 1; step <= 4; step++) {
+        wait(16);
+        fireEvent.mouseMove(window, { clientY: 300 - step * 60 });
+      }
+      fireEvent.mouseUp(window, { clientY: 60 });
+      wait(16);
+      expect(listbox.hasAttribute('data-momentum')).toBe(true);
+      for (let f = 0; f < 400 && listbox.hasAttribute('data-momentum'); f++) {
+        wait(16);
+      }
+    };
+
+    // A value the parent sets between the glide's end and its report (another input, a timer)
+    // wins over the report, and the scroll still ends.
     it.each([true, false])(
-      'shows a controlled value set from onScrollEnd after a glide (animate: %s)',
+      'shows a controlled value set before a glide reports (animate: %s)',
       (animate) => {
         const onChange = jest.fn();
+        const onScrollEnd = jest.fn();
+        const data = Array.from({ length: 60 }, (_, i) => i);
+        let setValue: (value: number) => void = () => {};
+        function Reset() {
+          const [value, set] = React.useState(10);
+          setValue = set;
+          return (
+            <Picker
+              data={data}
+              loop={false}
+              animate={animate}
+              value={value}
+              onChange={(next) => {
+                onChange(next);
+                set(next as number);
+              }}
+              onScrollEnd={onScrollEnd}
+            />
+          );
+        }
+        const { container } = render(<Reset />);
+        const listbox = container.querySelector<HTMLElement>('[role="listbox"]')!;
+        flickToGlideEnd(listbox);
+        act(() => setValue(5));
+        settle();
+        settle();
+        expect(selected(listbox)).toBe('5');
+        expect(onChange).not.toHaveBeenCalled();
+        expect(onScrollEnd).toHaveBeenCalledTimes(1);
+      }
+    );
+
+    // onScrollEnd comes after the glide's item is reported: a handler there reads the new value,
+    // and a value it sets (a minimum the parent holds) is the last word.
+    it.each([true, false])(
+      'reports a glide before onScrollEnd, which may set the value (animate: %s)',
+      (animate) => {
+        const log: unknown[] = [];
         const data = Array.from({ length: 60 }, (_, i) => i);
         function Reset() {
           const [value, setValue] = React.useState(10);
@@ -929,28 +1018,82 @@ describe('Picker', () => {
               animate={animate}
               value={value}
               onChange={(next) => {
-                onChange(next);
+                log.push(next);
                 setValue(next as number);
               }}
-              onScrollEnd={() => setValue(5)}
+              onScrollEnd={() => {
+                log.push('end');
+                setValue(5);
+              }}
             />
           );
         }
         const { container } = render(<Reset />);
         const listbox = container.querySelector<HTMLElement>('[role="listbox"]')!;
-        fireEvent.mouseDown(listbox, { clientY: 300 });
-        for (let step = 1; step <= 4; step++) {
-          wait(16);
-          fireEvent.mouseMove(window, { clientY: 300 - step * 60 });
-        }
-        fireEvent.mouseUp(window, { clientY: 60 });
+        flickToGlideEnd(listbox);
         settle();
         settle();
-        settle();
+        // The glide's item, then its end; with animate, the turn to 5 is a scroll of its own.
+        expect(log).toEqual(animate ? [log[0], 'end', 'end'] : [log[0], 'end']);
+        expect(log[0]).toBeGreaterThan(20);
         expect(selected(listbox)).toBe('5');
-        expect(onChange).not.toHaveBeenCalled();
       }
     );
+
+    // A popover that closes when the wheel stops: the item the glide ended on reaches the parent
+    // before the picker goes, with every column of a group.
+    it('reports a glide to a parent that unmounts the picker in onScrollEnd', () => {
+      const onChange = jest.fn();
+      const data = Array.from({ length: 60 }, (_, i) => i);
+      function Popover() {
+        const [open, setOpen] = React.useState(true);
+        return open ? (
+          <Picker
+            data={data}
+            loop={false}
+            defaultValue={10}
+            onChange={onChange}
+            onScrollEnd={() => setOpen(false)}
+          />
+        ) : null;
+      }
+      const { container } = render(<Popover />);
+      flickToGlideEnd(container.querySelector<HTMLElement>('[role="listbox"]')!);
+      settle();
+      expect(container.querySelector('[role="listbox"]')).toBeNull();
+      expect(onChange).toHaveBeenCalledTimes(1);
+      expect(onChange.mock.calls[0][0]).toBeGreaterThan(20);
+    });
+
+    it('reports a glide with every column to a group that unmounts in onScrollEnd', () => {
+      const onChange = jest.fn();
+      const minutes = Array.from({ length: 60 }, (_, i) => i);
+      function Popover() {
+        const [open, setOpen] = React.useState(true);
+        const [value, setValue] = React.useState<Record<string, unknown>>({ hour: 9, minute: 10 });
+        return open ? (
+          <Picker.Group
+            value={value}
+            loop={false}
+            onChange={(next) => {
+              onChange(next);
+              setValue(next);
+            }}
+          >
+            <Picker name="hour" data={[8, 9, 10]} />
+            <Picker name="minute" data={minutes} onScrollEnd={() => setOpen(false)} />
+          </Picker.Group>
+        ) : null;
+      }
+      const { container } = render(<Popover />);
+      const minuteBox = container.querySelectorAll<HTMLElement>('[role="listbox"]')[1];
+      flickToGlideEnd(minuteBox);
+      settle();
+      expect(container.querySelector('[role="listbox"]')).toBeNull();
+      expect(onChange).toHaveBeenCalledTimes(1);
+      expect(onChange.mock.calls[0][0]).toEqual({ hour: 9, minute: expect.any(Number) });
+      expect(onChange.mock.calls[0][0].minute).toBeGreaterThan(20);
+    });
 
     // jsdom lays nothing out: the listbox gets a browser's box, 3 items of 40 px, centre at 60.
     const mount = (props: Partial<PickerProps> = {}) => {

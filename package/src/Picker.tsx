@@ -144,6 +144,7 @@ export interface PickerBaseProps<T = string | number> {
 
   /**
    * Called when all scroll interactions have settled: momentum ends, animation completes, or the wheel debounce expires.
+   * By then `onChange` has reported the item the wheel settled on, so a popover can close here.
    */
   onScrollEnd?: () => void;
 
@@ -657,8 +658,15 @@ export const Picker = polymorphicFactory<PickerFactory>((_props) => {
   const momentumAnimationRef = useRef<number | null>(null);
   // The frame that reports where a glide ended. Input in that frame does not cancel it, so the
   // glide's item is reported however the wheel goes on; a controlled value set in that frame, a
-  // loop turned off or an unmount does.
+  // loop turned off or an unmount does. Until it has run the scroll has not ended, so
+  // onScrollEnd comes after onChange: a parent that unmounts the picker there has the item.
   const glideReportRef = useRef<number | null>(null);
+  const [isGlideReporting, setIsGlideReporting] = useState(false);
+  const cancelGlideReport = useCallback(() => {
+    if (cancelFrame(glideReportRef)) {
+      setIsGlideReporting(false);
+    }
+  }, []);
 
   // State for tracking wheel scrolling
   const [isWheeling, setIsWheeling] = useState(false);
@@ -733,7 +741,8 @@ export const Picker = polymorphicFactory<PickerFactory>((_props) => {
   // Notify consumers about transitions between idle and any kind of scroll activity.
   // The four boolean states (drag, momentum, wheel, animate) are unioned so a single
   // continuous interaction (e.g. drag → momentum) only fires onScrollStart/onScrollEnd once.
-  const isScrolling = isDragging || isMomentumScrolling || isWheeling || isAnimating;
+  const isScrolling =
+    isDragging || isMomentumScrolling || isWheeling || isAnimating || isGlideReporting;
   const wasScrollingRef = useRef(false);
   useEffect(() => {
     if (isScrolling && !wasScrollingRef.current) {
@@ -990,7 +999,7 @@ export const Picker = polymorphicFactory<PickerFactory>((_props) => {
     }
     if (_value !== prevValueRef.current && selectedIndex !== -1) {
       // The value set here wins over the report of a glide that has just ended.
-      cancelFrame(glideReportRef);
+      cancelGlideReport();
       if (animate) {
         const targetPosition = findBestPathToValue(selectedIndex);
         animateToPosition(targetPosition);
@@ -1012,6 +1021,7 @@ export const Picker = polymorphicFactory<PickerFactory>((_props) => {
     animateToPosition,
     stopAnimation,
     stopMomentum,
+    cancelGlideReport,
     notifications,
   ]);
 
@@ -1033,7 +1043,7 @@ export const Picker = polymorphicFactory<PickerFactory>((_props) => {
 
       stopAnimation();
       stopMomentum();
-      cancelFrame(glideReportRef);
+      cancelGlideReport();
 
       const realIndex = Math.round(clampedPosition);
       if (realIndex >= 0 && realIndex < data.length && _value !== data[realIndex]) {
@@ -1043,7 +1053,7 @@ export const Picker = polymorphicFactory<PickerFactory>((_props) => {
 
     setIsDragging(false);
     prevLoopRef.current = loop;
-  }, [loop, handleChange, _value, data, stopAnimation, stopMomentum]);
+  }, [loop, handleChange, _value, data, stopAnimation, stopMomentum, cancelGlideReport]);
 
   // Keep the item on screen in place when `data` changes around it (onLoadMore prepending items
   // at the start): shift the position by as many items as it moved, mid-drag or mid-momentum
@@ -1216,6 +1226,7 @@ export const Picker = polymorphicFactory<PickerFactory>((_props) => {
         // End of momentum, snap directly to nearest item WITHOUT animation
         momentumAnimationRef.current = null;
         setIsMomentumScrolling(false);
+        setIsGlideReporting(true);
 
         // Find the nearest item
         let roundedPosition = Math.round(currentPos);
@@ -1241,6 +1252,7 @@ export const Picker = polymorphicFactory<PickerFactory>((_props) => {
             setCurrentPosition(kept);
           }
           snapAndNotifyRef.current(kept);
+          setIsGlideReporting(false);
         });
       }
 
