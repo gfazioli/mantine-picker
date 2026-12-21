@@ -1,6 +1,7 @@
 import {
   Box,
   createVarsResolver,
+  filterProps,
   MantineGradient,
   MantineSize,
   polymorphicFactory,
@@ -16,6 +17,8 @@ import {
 } from '@mantine/core';
 import { useMergedRef, useUncontrolled } from '@mantine/hooks';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { PickerGroup } from './PickerGroup';
+import { usePickerGroupContext } from './PickerGroup.context';
 import { PickerMediaVariables } from './PickerMediaVariables';
 import { useResolvedSize } from './use-resolved-size';
 import classes from './Picker.module.css';
@@ -62,6 +65,12 @@ export interface PickerBaseProps<T = string | number> {
    * Initial selected value for uncontrolled mode. Ignored when `value` is provided.
    */
   defaultValue?: T;
+
+  /**
+   * Key of this Picker's value inside a `Picker.Group`: the group's `value`, `defaultValue`
+   * and `onChange` object hold it under this name
+   */
+  name?: string;
 
   /**
    * Callback function called when value changes (called in both controlled and uncontrolled mode)
@@ -333,6 +342,9 @@ export type PickerFactory = PolymorphicFactory<{
   defaultRef: HTMLDivElement;
   stylesNames: PickerStylesNames;
   vars: PickerCssVariables;
+  staticComponents: {
+    Group: typeof PickerGroup;
+  };
 }>;
 
 const defaultProps: Partial<PickerProps> = {
@@ -402,12 +414,20 @@ const varsResolver = createVarsResolver<PickerFactory>(
  */
 export const Picker = polymorphicFactory<PickerFactory>((_props) => {
   const { ref, ...restProps } = _props as typeof _props & { ref?: React.Ref<HTMLDivElement> };
-  const props = useProps('Picker', defaultProps, restProps);
+  // Inside a Picker.Group the group's shared props come first and this Picker's own props win;
+  // undefined ones are dropped so they do not hide the group's.
+  const group = usePickerGroupContext();
+  const props = useProps(
+    'Picker',
+    defaultProps,
+    group ? ({ ...group.sharedProps, ...filterProps(restProps) } as typeof restProps) : restProps
+  );
 
   const {
     data,
     value,
     defaultValue,
+    name,
     onChange,
     onScrollStart,
     onScrollEnd,
@@ -507,11 +527,24 @@ export const Picker = polymorphicFactory<PickerFactory>((_props) => {
   // consumer-supplied onChange and updates internal state when uncontrolled.
   // useUncontrolled is called with a loose type because the polymorphicFactory
   // erases the generic from the function body.
+  //
+  // A named Picker inside a Picker.Group takes its value from the group's, unless it has its own
+  // `value`, and reports each change to the group as well as to its own onChange.
+  const groupName = group && name !== undefined ? name : undefined;
+  const valueFromGroup =
+    value === undefined && groupName !== undefined && groupName in group!.value
+      ? group!.value[groupName]
+      : undefined;
   const [_value, handleChange] = useUncontrolled<any>({
-    value,
+    value: value !== undefined ? value : valueFromGroup,
     defaultValue,
     finalValue: undefined,
-    onChange,
+    onChange: (next: any) => {
+      onChange?.(next);
+      if (groupName !== undefined) {
+        group!.onPickerChange(groupName, next);
+      }
+    },
   });
 
   // Find the index of the selected value, falling back to 0 when the value isn't in
@@ -520,6 +553,23 @@ export const Picker = polymorphicFactory<PickerFactory>((_props) => {
   const rawSelectedIndex = _value !== undefined ? data.indexOf(_value) : 0;
   const selectedIndex = rawSelectedIndex >= 0 ? rawSelectedIndex : 0;
   const prevValueRef = useRef<typeof _value>(_value);
+
+  // Tell the group which item this column shows, so its onChange carries every column even
+  // before the user has touched them all.
+  const shownItem = data[selectedIndex];
+  const registerPicker = group?.registerPicker;
+  const unregisterPicker = group?.unregisterPicker;
+  useEffect(() => {
+    if (registerPicker && groupName !== undefined) {
+      registerPicker(groupName, shownItem);
+    }
+  }, [registerPicker, groupName, shownItem]);
+  useEffect(() => {
+    if (!unregisterPicker || groupName === undefined) {
+      return undefined;
+    }
+    return () => unregisterPicker(groupName);
+  }, [unregisterPicker, groupName]);
 
   // Reference to the container element
   const containerRef = useRef<HTMLDivElement>(null);
@@ -1581,3 +1631,4 @@ export const Picker = polymorphicFactory<PickerFactory>((_props) => {
 
 Picker.classes = classes;
 Picker.displayName = 'Picker';
+Picker.Group = PickerGroup;

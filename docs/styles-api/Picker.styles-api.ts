@@ -1,4 +1,4 @@
-import type { PickerFactory } from '@gfazioli/mantine-picker';
+import type { PickerFactory, PickerGroupFactory } from '@gfazioli/mantine-picker';
 import type { StylesApiData } from '../components/styles-api.types';
 
 export const PickerStylesApi: StylesApiData<PickerFactory> = {
@@ -51,5 +51,26 @@ export const PickerStylesApi: StylesApiData<PickerFactory> = {
     { modifier: 'data-wheeling', selector: 'item', condition: 'The mouse wheel is scrolling' },
     { modifier: 'data-momentum', selector: 'item', condition: 'Momentum scrolling after a drag' },
     { modifier: 'data-position', selector: 'section', condition: '`left` or `right`' },
+  ],
+};
+
+export const PickerGroupStylesApi: StylesApiData<PickerGroupFactory> = {
+  selectors: {
+    root: 'Root element, a flex row (a column when the shared orientation is horizontal)',
+    separator: 'Content rendered between two columns by the `separator` prop',
+  },
+
+  vars: {
+    root: {
+      '--picker-group-gap': 'Space between the columns, set by `gap`',
+    },
+  },
+
+  modifiers: [
+    {
+      modifier: 'data-orientation',
+      selector: 'root',
+      condition: 'The shared `orientation`: `vertical` or `horizontal`',
+    },
   ],
 };
