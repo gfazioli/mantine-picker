@@ -28,11 +28,14 @@
 Yarn workspaces monorepo with two workspaces: `package/` (npm package) and `docs/` (Next.js 16 documentation site).
 
 ### Package Source (`package/src/`)
-- `Picker.tsx` — Main component (polymorphicFactory pattern)
-- `Picker.module.css` — CSS Modules with light/dark theme, 3D transforms
+- `Picker.tsx` — Main component (polymorphicFactory pattern), `Picker.Group` attached as a static component
+- `Picker.module.css` — CSS Modules with light/dark theme, 3D transforms, the horizontal layout
+- `PickerMediaVariables.tsx` — `InlineStyles` for the responsive size variables (`--picker-item-height`, `--picker-item-width`, `--picker-visible-items`)
+- `use-resolved-size.ts` — reads a responsive size back from CSS for the JS that needs numbers; re-renders only at a breakpoint crossing
+- `PickerGroup.tsx`, `PickerGroup.context.ts`, `PickerGroup.module.css` — `Picker.Group` (factory pattern) and its context
 - `index.ts` — Public exports
 
-Single-component package built with Mantine's `polymorphicFactory<PickerFactory>` pattern.
+Built with Mantine's `polymorphicFactory<PickerFactory>` pattern; `Picker.Group` uses `factory<PickerGroupFactory>`.
 
 ### Build Pipeline
 Rollup bundles to dual ESM/CJS with `'use client'` banner. CSS modules hashed with `hash-css-selector` (prefix `me`). TypeScript declarations via `rollup-plugin-dts`. CSS split into `styles.css` and `styles.layer.css`.
@@ -46,10 +49,14 @@ Rollup bundles to dual ESM/CJS with `'use client'` banner. CSS modules hashed wi
 - `value` — Currently selected value
 - `onChange` — Callback when value changes
 - `loop` — Loop through items (default: `true`)
+- `name` — Key of this Picker's value inside a `Picker.Group`
+- `onLoadMore`, `loadMoreThreshold` — called with `'start'`/`'end'` near an edge (default threshold `3`), once per edge per data length, only with `loop={false}`; prepended items keep the item on screen in place
 
 **Appearance:**
-- `itemHeight` — Height per item in px (default: `40`)
-- `visibleItems` — Number of visible items (default: `3`)
+- `orientation` — `vertical` (default) or `horizontal`
+- `itemHeight` — Height per item in px (default: `40`), `StyleProp<number>`
+- `itemWidth` — Width per item in px when horizontal (default: `60`), `StyleProp<number>`
+- `visibleItems` — Number of visible items (default: `3`), `StyleProp<number>`
 - `renderItem` — Custom render function for items
 - `minItemOpacity` — Opacity for non-selected items (default: `0.3`)
 - `minItemScale` — Scale for non-selected items (default: `0.85`)
@@ -89,8 +96,9 @@ Rollup bundles to dual ESM/CJS with `'use client'` banner. CSS modules hashed wi
 - `size`, `lineClamp`, `truncate`, `inline`, `inherit`, `gradient`, `fw`, `fs`, `td`, `c`, `tt`, `ta`, `variant`
 
 ### CSS custom properties
-- `--picker-height` — Total picker height (computed: `itemHeight * visibleItems`)
-- `--picker-item-height` — Height of each item
+- `--picker-height` — Total picker height, `calc()` in CSS of the two below
+- `--picker-item-height`, `--picker-visible-items`, `--picker-item-width` — set per breakpoint by `PickerMediaVariables`, never inline (an inline style would beat the media queries)
+- `--picker-width` — Width of a horizontal picker, `calc()` in CSS
 - `--picker-animation-duration` — Animation speed
 - `--picker-animation-easing` — Easing function
 - `--picker-perspective` — 3D perspective value
@@ -99,7 +107,10 @@ Rollup bundles to dual ESM/CJS with `'use client'` banner. CSS modules hashed wi
 - `--picker-mask-intensity` — Mask gradient intensity
 
 ### Styles API selectors
+Every selector goes through `getStyles`; the item entry is resolved once per render and spread into each item.
 - `root` — Outer container with perspective
+- `wrapper` — Holds highlight, mask, dividers, sections and container
+- `section` — Left and right section
 - `container` — Inner scrollable area with 3D transforms
 - `item` — Individual picker item
 - `mask` — Gradient fade overlay (top/bottom)
@@ -107,6 +118,7 @@ Rollup bundles to dual ESM/CJS with `'use client'` banner. CSS modules hashed wi
 - `dividers` — Top/bottom divider lines
 
 ### Data attributes (modifiers)
+- `data-orientation` on root — `vertical` or `horizontal`
 - `data-disabled` on root — when `disabled` is true
 - `data-readonly` on root — when `readOnly` is true
 - `data-3d` on root/container/item — when `enable3D` is true

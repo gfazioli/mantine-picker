@@ -37,6 +37,40 @@ Pass both `value` and `onChange` to use the `Picker` in controlled mode. The sel
 
 By default the `Picker` is uncontrolled — omit `value`/`onChange` and optionally set `defaultValue` to choose the initial item. `onChange` is still called on every change if you provide it.
 
+## Horizontal orientation
+
+Set `orientation="horizontal"` to turn the wheel into a row: drag it sideways, scroll it with a trackpad swipe or the mouse wheel, and step through it with ArrowLeft and ArrowRight. The 3D cylinder turns around the vertical axis, and the mask, the highlight and the dividers follow.
+
+`itemWidth` sets the width of each item (`60` by default): the row is `itemWidth` × `visibleItems` wide and `itemHeight` tall. `leftSection` and `rightSection` stay at the two ends of the row.
+
+<Demo data={demos.horizontal} />
+
+## Picker Group
+
+`Picker.Group` joins several pickers into one control, such as hours and minutes. Give each column a `name`: the group's `value`, `defaultValue` and `onChange` are objects keyed by those names, and `onChange` always carries every column, the untouched ones included. A column with its own `value` keeps it, and its own `onChange` still fires.
+
+Props such as `itemHeight`, `visibleItems`, `itemWidth`, `orientation`, `loop`, `enable3D`, `withMask`, `withHighlight`, `withDividers`, `size`, `disabled` and `readOnly` set on the group reach every column; a column's own prop wins. `separator` is rendered between the columns and `gap` sets the space between them.
+
+<Demo data={demos.pickerGroup} />
+
+In controlled mode a column's `data` can follow another column's value. Here a new country resets the city:
+
+<Demo data={demos.pickerGroupLinked} />
+
+## Responsive sizes
+
+`itemHeight`, `visibleItems` and `itemWidth` accept an object of values per breakpoint, like the style props of Mantine components. They are resolved by CSS media queries, so the size is right on the first paint, server-side rendering included, and resizing the window never re-renders the picker. Resize the window to see this one change:
+
+<Demo data={demos.responsive} />
+
+## Load more on scroll
+
+For long or unbounded lists, such as years, pass `onLoadMore`: it is called with `'start'` or `'end'` when the wheel comes within `loadMoreThreshold` items of an edge (`3` by default), and you add the items to `data` in your state. It works with `loop={false}` only.
+
+It is called once per edge for each length of `data`: if there is nothing more to add, the picker does not ask again until `data` changes. When you prepend items, the item on screen stays in place. The picker renders only the items around the centre, so a long `data` adds nothing to the page.
+
+<Demo data={demos.loadMore} />
+
 ## Scroll lifecycle
 
 Pass `onScrollStart` and `onScrollEnd` to react to interaction boundaries — useful for analytics, haptic feedback, or coordinating multiple pickers in a group. A single continuous interaction (drag → momentum, or wheel + animated snap) only fires the pair once: `onScrollStart` triggers when the picker leaves the idle state, `onScrollEnd` fires when every internal animation, momentum, drag and wheel debounce has settled.
@@ -89,7 +123,7 @@ You can use the `leftSection` and `rightSection` props to add custom content to 
 
 As you can see, by using `leftSection` and `rightSection` props you can add any content you want to the left and right sides of the picker. In these cases the sections are fixed and do not scroll with the items. They will also inside the picker.
 
-Alternatively, you can use a simple `<Group/>` component to add any left (center) and right section you want.
+Alternatively, you can use a simple `<Group/>` component to add any left (center) and right section you want. To join several pickers into one value, use `Picker.Group` (see [Picker Group](#picker-group)).
 
 <Demo data={demos.group} />
 
@@ -98,6 +132,12 @@ Alternatively, you can use a simple `<Group/>` component to add any left (center
 You can change the default styles of the items by using the same props you use in the `<Text/>` component.
 
 <Demo data={demos.styles} />
+
+## Styles API
+
+Every part of the picker takes `classNames` and `styles`: `root`, `wrapper`, `container`, `item`, `mask`, `highlight`, `dividers` and `section`, each with its static class `mantine-Picker-{selector}` (see the Styles API tab). With `unstyled`, every part drops the library's styles.
+
+<Demo data={demos.stylesApi} />
 
 ## readOnly
 
@@ -109,11 +149,11 @@ In addition to the `disabled` prop, you can use the `readOnly` prop to make the 
 
 The Picker component provides built-in keyboard navigation and screen reader support:
 
-- **Arrow Up/Down** — move one item up/down
+- **Arrow Up/Down** — move one item up/down (**Arrow Left/Right** when `orientation="horizontal"`)
 - **Home/End** — jump to first/last item
 - **Page Up/Down** — move 5 items at a time
 - `role="listbox"` and `role="option"` for semantic structure
-- `aria-selected` on the active item
+- `aria-selected` on the active item, `aria-activedescendant` and `aria-orientation` on the listbox
 - `aria-disabled` and `aria-readonly` when applicable
 
 Use the `id`, `label`, `description`, and `keyboardHint` props to provide additional context for assistive technologies. Set `focusable={false}` to exclude the picker from the tab order.

@@ -435,3 +435,95 @@ export function SlotMachine(props: PickerProps) {
     </Stack>
   );
 }
+
+export function Horizontal(props: PickerProps) {
+  const sizes = ['XXS', 'XS', 'S', 'M', 'L', 'XL', 'XXL', '3XL'];
+  const [size, setSize] = useState<string | number>('M');
+  return (
+    <Stack align="center" p="xl">
+      <Picker
+        {...props}
+        data={sizes}
+        value={size}
+        onChange={setSize}
+        orientation="horizontal"
+        itemWidth={64}
+        visibleItems={5}
+      />
+      <Text>Size: {size}</Text>
+    </Stack>
+  );
+}
+
+export function GroupTime(props: PickerProps) {
+  const hours = Array.from({ length: 24 }, (_, i) => String(i).padStart(2, '0'));
+  const minutes = Array.from({ length: 60 }, (_, i) => String(i).padStart(2, '0'));
+  const [value, setValue] = useState<Record<string, any>>({ hours: '09', minutes: '41' });
+  return (
+    <Stack align="center" p="xl">
+      <Picker.Group
+        value={value}
+        onChange={setValue}
+        separator=":"
+        w={200}
+        size="xl"
+        visibleItems={props.visibleItems}
+        enable3D={props.enable3D}
+        withMask={props.withMask}
+      >
+        <Picker name="hours" data={hours} />
+        <Picker name="minutes" data={minutes} />
+      </Picker.Group>
+      <Text>{JSON.stringify(value)}</Text>
+    </Stack>
+  );
+}
+
+export function Responsive(props: PickerProps) {
+  const data = Array.from({ length: 20 }, (_, i) => `Item ${i + 1}`);
+  return (
+    <Stack align="center" p="xl">
+      <Picker
+        {...props}
+        w={220}
+        data={data}
+        itemHeight={{ base: 32, sm: 40, md: 48 }}
+        visibleItems={{ base: 3, md: 5 }}
+      />
+      <Text size="sm">Resize the window: 32 / 40 / 48 px items, 3 then 5 visible</Text>
+    </Stack>
+  );
+}
+
+export function LoadMore(props: PickerProps) {
+  const range = (from: number, to: number) =>
+    Array.from({ length: to - from + 1 }, (_, i) => from + i);
+  const [years, setYears] = useState(() => range(2016, 2036));
+  const [year, setYear] = useState<string | number>(2026);
+  return (
+    <Stack align="center" p="xl">
+      <Picker
+        {...props}
+        w={160}
+        data={years}
+        value={year}
+        onChange={setYear}
+        loop={false}
+        visibleItems={5}
+        onLoadMore={(direction) =>
+          setYears((current) =>
+            direction === 'start'
+              ? [...range(current[0] - 20, current[0] - 1), ...current]
+              : [
+                  ...current,
+                  ...range(current[current.length - 1] + 1, current[current.length - 1] + 20),
+                ]
+          )
+        }
+      />
+      <Text size="sm">
+        {years[0]} to {years[years.length - 1]}: {years.length} years
+      </Text>
+    </Stack>
+  );
+}
