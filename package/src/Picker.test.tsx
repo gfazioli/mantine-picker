@@ -5,6 +5,14 @@ import { Picker } from './Picker';
 
 const sampleData = ['Apple', 'Banana', 'Cherry', 'Date', 'Elderberry'];
 
+// The CSS that PickerMediaVariables injects through InlineStyles.
+const inlineStyles = (container: HTMLElement) =>
+  Array.from(container.querySelectorAll('style'))
+    .map((style) => style.textContent ?? '')
+    .filter((css) => css.includes('--picker-'))
+    .join('\n')
+    .replace(/:\s*/g, ': ');
+
 describe('Picker', () => {
   it('renders without crashing', () => {
     const { container } = render(<Picker data={sampleData} />);
@@ -91,16 +99,18 @@ describe('Picker', () => {
 
   it('sets itemHeight CSS variable', () => {
     const { container } = render(<Picker data={sampleData} itemHeight={50} />);
-    expect(container.querySelector('.mantine-Picker-root')).toHaveStyle({
-      '--picker-item-height': '50px',
-    });
+    expect(inlineStyles(container)).toContain('--picker-item-height: 50px');
   });
 
-  it('computes picker height from itemHeight and visibleItems', () => {
+  it('emits itemHeight and visibleItems for the CSS height calc', () => {
     const { container } = render(<Picker data={sampleData} itemHeight={40} visibleItems={5} />);
-    expect(container.querySelector('.mantine-Picker-root')).toHaveStyle({
-      '--picker-height': '200px',
-    });
+    const css = inlineStyles(container);
+    expect(css).toContain('--picker-item-height: 40px');
+    expect(css).toContain('--picker-visible-items: 5');
+    // The root carries the class the emitted rule targets.
+    const selector = css.match(/(\.[\w-]+)\s*\{/)?.[1];
+    expect(selector).toBeTruthy();
+    expect(container.querySelector(`.mantine-Picker-root${selector}`)).toBeTruthy();
   });
 
   it('renders with numeric data', () => {
@@ -378,6 +388,38 @@ describe('Picker', () => {
       const listbox = container.querySelector<HTMLElement>('[role="listbox"]')!;
       expect(listbox.style.outline).toBe('1px solid red');
       expect(listbox.style.cursor).toBe('grab');
+    });
+  });
+
+  describe('responsive itemHeight and visibleItems (#28)', () => {
+    it('emits one media query per breakpoint, base outside any query', () => {
+      const { container } = render(
+        <Picker
+          data={sampleData}
+          itemHeight={{ base: 32, md: 48 }}
+          visibleItems={{ base: 3, lg: 5 }}
+        />
+      );
+      const css = inlineStyles(container);
+      const [base, ...media] = css.split('@media');
+      expect(base).toContain('--picker-item-height: 32px');
+      expect(base).toContain('--picker-visible-items: 3');
+      expect(css).toMatch(/@media\s*\(min-width: 62em\)\s*\{[^@]*--picker-item-height: 48px/);
+      expect(css).toMatch(/@media\s*\(min-width: 75em\)\s*\{[^@]*--picker-visible-items: 5/);
+      expect(media).toHaveLength(2);
+    });
+
+    it('lays items out with the CSS item height, not a JS pixel value', () => {
+      const { container } = render(<Picker data={sampleData} itemHeight={{ base: 32, md: 48 }} />);
+      const item = container.querySelector<HTMLElement>('[role="option"]')!;
+      expect(item.style.transform).toContain('var(--picker-item-height');
+      expect(item.style.height).toBe('');
+    });
+
+    it('accepts plain numbers as before', () => {
+      const { container } = render(<Picker data={sampleData} itemHeight={44} visibleItems={5} />);
+      expect(inlineStyles(container)).not.toContain('@media');
+      expect(container.querySelectorAll('[role="option"]').length).toBeGreaterThan(0);
     });
   });
 });

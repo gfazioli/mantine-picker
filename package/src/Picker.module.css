@@ -15,9 +15,13 @@
     --picker-text-color-dim: var(--mantine-color-gray-5);
   }
 
+  /* The total height follows the item height and the visible count, both set per breakpoint by
+     PickerMediaVariables; an inline --picker-height still overrides it. */
+  --picker-height: calc(var(--picker-item-height, 40px) * var(--picker-visible-items, 3));
+
   position: relative;
   width: 100%;
-  height: var(--picker-height, 200px);
+  height: var(--picker-height);
   overflow: hidden;
   user-select: none;
   font-variant-numeric: tabular-nums;
@@ -125,6 +129,7 @@
   text-align: center;
   backface-visibility: hidden;
   transform-style: preserve-3d;
+  height: var(--picker-item-height, 40px);
 }
 
 /* Adjust item padding when sections are present */
