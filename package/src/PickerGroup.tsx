@@ -167,26 +167,23 @@ export const PickerGroup = factory<PickerGroupFactory>((_props) => {
     [groupValue, sharedKey, onPickerChange, registerPicker, unregisterPicker]
   );
 
-  const columns = React.Children.toArray(children);
-  const content =
-    separator === undefined || separator === null || separator === false
-      ? columns
-      : columns.flatMap((column, index) =>
-          index === 0
-            ? [column]
-            : [
-                <Text
-                  key={`picker-group-separator-${index}`}
-                  span
-                  size={sharedProps.size as PickerGroupSharedProps['size']}
-                  aria-hidden
-                  {...getStyles('separator')}
-                >
-                  {separator}
-                </Text>,
-                column,
-              ]
-        );
+  const withSeparator = separator !== undefined && separator !== null && separator !== false;
+  const content = React.Children.toArray(children).flatMap((column, index) =>
+    withSeparator && index > 0
+      ? [
+          <Text
+            key={`picker-group-separator-${index}`}
+            span
+            size={sharedProps.size as PickerGroupSharedProps['size']}
+            aria-hidden
+            {...getStyles('separator')}
+          >
+            {separator}
+          </Text>,
+          column,
+        ]
+      : column
+  );
 
   return (
     <PickerGroupContext.Provider value={context}>
