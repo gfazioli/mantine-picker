@@ -330,4 +330,54 @@ describe('Picker', () => {
       expect(container).toHaveTextContent('Elderberry');
     });
   });
+
+  describe('Styles API on every selector (#22)', () => {
+    const selectors = [
+      'wrapper',
+      'container',
+      'item',
+      'mask',
+      'highlight',
+      'dividers',
+      'section',
+    ] as const;
+
+    it('applies classNames to every inner selector', () => {
+      const classNames = Object.fromEntries(selectors.map((s) => [s, `custom-${s}`]));
+      const { container } = render(
+        <Picker data={sampleData} withMask leftSection="L" classNames={classNames} />
+      );
+      for (const s of selectors) {
+        expect(container.querySelector(`.custom-${s}`)).toBeTruthy();
+      }
+    });
+
+    it('renders the static mantine-Picker-* class on every inner selector', () => {
+      const { container } = render(<Picker data={sampleData} withMask leftSection="L" />);
+      for (const s of selectors) {
+        expect(container.querySelector(`.mantine-Picker-${s}`)).toBeTruthy();
+      }
+    });
+
+    it('merges styles.item with the per-item inline transform', () => {
+      const { container } = render(
+        <Picker data={sampleData} styles={{ item: { color: 'rgb(255, 0, 0)' } }} />
+      );
+      const items = container.querySelectorAll<HTMLElement>('[role="option"]');
+      expect(items.length).toBeGreaterThan(0);
+      items.forEach((item) => {
+        expect(item.style.color).toBe('rgb(255, 0, 0)');
+        expect(item.style.transform).not.toBe('');
+      });
+    });
+
+    it('applies styles to the container without losing its cursor', () => {
+      const { container } = render(
+        <Picker data={sampleData} styles={{ container: { outline: '1px solid red' } }} />
+      );
+      const listbox = container.querySelector<HTMLElement>('[role="listbox"]')!;
+      expect(listbox.style.outline).toBe('1px solid red');
+      expect(listbox.style.cursor).toBe('grab');
+    });
+  });
 });
