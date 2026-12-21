@@ -618,6 +618,74 @@ describe('Picker', () => {
     });
   });
 
+  describe('input during an animation (#75)', () => {
+    const selected = (listbox: HTMLElement) =>
+      listbox.querySelector('[data-selected]')?.textContent ?? null;
+    const wait = (ms: number) =>
+      act(() => {
+        jest.advanceTimersByTime(ms);
+      });
+    const settle = () => {
+      for (let i = 0; i < 60; i++) {
+        wait(16);
+      }
+    };
+
+    beforeEach(() => {
+      jest.useFakeTimers();
+    });
+
+    afterEach(() => {
+      jest.useRealTimers();
+    });
+
+    // Three presses 20 ms apart, each inside the previous step's animation, on a looping wheel.
+    it.each([
+      ['ArrowDown', 'i3'],
+      ['ArrowUp', 'i17'],
+      ['PageDown', 'i15'],
+      ['PageUp', 'i5'],
+    ])('adds each quick %s to the step under way', (key, landing) => {
+      const onChange = jest.fn();
+      const data = Array.from({ length: 20 }, (_, i) => `i${i}`);
+      const { container } = render(<Picker data={data} onChange={onChange} />);
+      const listbox = container.querySelector<HTMLElement>('[role="listbox"]')!;
+      for (let press = 0; press < 3; press++) {
+        fireEvent.keyDown(listbox, { key });
+        wait(20);
+      }
+      settle();
+      expect(selected(listbox)).toBe(landing);
+      expect(onChange.mock.calls).toEqual([[landing]]);
+    });
+
+    it('follows a controlled value that changes mid-animation', () => {
+      const onChange = jest.fn();
+      function Controlled() {
+        const [value, setValue] = React.useState('Apple');
+        return (
+          <>
+            <Picker data={sampleData} value={value} onChange={onChange} loop={false} />
+            <button type="button" onClick={() => setValue('Banana')}>
+              b
+            </button>
+            <button type="button" onClick={() => setValue('Date')}>
+              d
+            </button>
+          </>
+        );
+      }
+      const { container, getByRole } = render(<Controlled />);
+      const listbox = container.querySelector<HTMLElement>('[role="listbox"]')!;
+      fireEvent.click(getByRole('button', { name: 'b' }));
+      wait(50);
+      fireEvent.click(getByRole('button', { name: 'd' }));
+      settle();
+      expect(selected(listbox)).toBe('Date');
+      expect(onChange).not.toHaveBeenCalled();
+    });
+  });
+
   describe('option ids', () => {
     it('gives each item one id when a loop is shorter than the window', () => {
       const { container } = render(

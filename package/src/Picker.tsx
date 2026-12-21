@@ -769,6 +769,9 @@ export const Picker = polymorphicFactory<PickerFactory>((_props) => {
   // is notified: a drag that falls back to the selected item is no change. The comparison is with
   // the current value, not the last notification, so a controlled parent that kept its value
   // still hears the next try at the same item.
+  // Each notification renders once more, so the value effect checks that the value followed: a
+  // controlled parent that kept its value gets the wheel back on it.
+  const [notifications, setNotifications] = useState(0);
   const snapAndNotify = useCallback(
     (roundedPosition: number) => {
       if (data.length === 0) {
@@ -779,6 +782,7 @@ export const Picker = polymorphicFactory<PickerFactory>((_props) => {
         : clampIndex(roundedPosition, data.length);
       if (!disabled && data[realIndex] !== valueRef.current) {
         handleChange(data[realIndex]);
+        setNotifications((count) => count + 1);
       }
       prevValueRef.current = data[realIndex];
     },
@@ -788,23 +792,32 @@ export const Picker = polymorphicFactory<PickerFactory>((_props) => {
   snapAndNotifyRef.current = snapAndNotify;
 
   const jumpingRef = useRef(false);
+  // Where the running animation is going (null at rest): a key pressed mid-animation steps on
+  // from there.
+  const animationTargetRef = useRef<number | null>(null);
 
-  // Function to animate to a specific position
+  // Animate to a position. A request made while an animation runs retargets it: the wheel goes on
+  // from where it is to the new target, and only the last target is snapped and notified.
   const animateToPosition = useCallback(
     (targetPosition: number) => {
-      if (targetPosition === currentPositionRef.current || isAnimating) {
-        return;
-      }
-
       // If loop is false, clamp the target position to valid range
       let clampedTargetPosition = targetPosition;
       if (!wraps) {
         clampedTargetPosition = clampIndex(targetPosition, data.length);
       }
 
+      const running = animationRef.current !== null;
+      if (
+        running
+          ? clampedTargetPosition === animationTargetRef.current
+          : clampedTargetPosition === currentPositionRef.current
+      ) {
+        return;
+      }
+
       // Cancel any ongoing animation
-      if (animationRef.current !== null) {
-        cancelAnimationFrame(animationRef.current);
+      if (running) {
+        cancelAnimationFrame(animationRef.current!);
       }
 
       // Cancel any momentum scrolling
@@ -822,7 +835,9 @@ export const Picker = polymorphicFactory<PickerFactory>((_props) => {
       const distance = Math.abs(clampedTargetPosition - startPosition);
       // A jump of more than one item runs on this animation alone: the items' CSS transition would
       // draw them behind it, and the render window would unmount them before they came into view.
-      jumpingRef.current = distance > 1;
+      // A retargeted jump stays one.
+      jumpingRef.current = distance > 1 || (running && jumpingRef.current);
+      animationTargetRef.current = clampedTargetPosition;
 
       // Adjust duration based on distance - much shorter for small distances
       const duration = Math.min(
@@ -843,8 +858,10 @@ export const Picker = polymorphicFactory<PickerFactory>((_props) => {
         if (!wraps) {
           clampedTargetPosition = clampIndex(clampedTargetPosition, dataLengthRef.current);
         }
+        animationTargetRef.current = clampedTargetPosition;
 
-        const elapsed = time - startTime;
+        // A frame's time can precede the request that started the animation.
+        const elapsed = Math.max(0, time - startTime);
         const progress = Math.min(elapsed / duration, 1);
 
         // Use easeOutQuad for smoother, less bouncy animation
@@ -853,7 +870,9 @@ export const Picker = polymorphicFactory<PickerFactory>((_props) => {
         // Calculate the current position
         const position = startPosition + (clampedTargetPosition - startPosition) * easeProgress;
 
-        // Update the current position for rendering
+        // Update the current position for rendering; the ref at once, so a retarget before React
+        // renders starts from here.
+        currentPositionRef.current = position;
         setCurrentPosition(position);
 
         if (progress < 1) {
@@ -862,6 +881,8 @@ export const Picker = polymorphicFactory<PickerFactory>((_props) => {
           // Animation complete
           setIsAnimating(false);
           animationRef.current = null;
+          animationTargetRef.current = null;
+          currentPositionRef.current = clampedTargetPosition;
 
           // Set exactly to the target position to avoid floating point issues
           setCurrentPosition(clampedTargetPosition);
@@ -874,7 +895,7 @@ export const Picker = polymorphicFactory<PickerFactory>((_props) => {
       // Start animation
       animationRef.current = requestAnimationFrame(animate);
     },
-    [isAnimating, wraps, data.length, animationDuration]
+    [wraps, data.length, animationDuration]
   );
 
   // Handle external value changes (controlled) or initial defaultValue (uncontrolled)
@@ -902,7 +923,7 @@ export const Picker = polymorphicFactory<PickerFactory>((_props) => {
       }
       prevValueRef.current = _value;
     }
-  }, [_value, selectedIndex, animate, findBestPathToValue, animateToPosition]);
+  }, [_value, selectedIndex, animate, findBestPathToValue, animateToPosition, notifications]);
 
   // Handle loop property changes
   // Reads currentPositionRef.current to avoid stale closure and to keep this effect
@@ -923,6 +944,7 @@ export const Picker = polymorphicFactory<PickerFactory>((_props) => {
       if (animationRef.current !== null) {
         cancelAnimationFrame(animationRef.current);
         animationRef.current = null;
+        animationTargetRef.current = null;
         setIsAnimating(false);
       }
 
@@ -1481,59 +1503,42 @@ export const Picker = polymorphicFactory<PickerFactory>((_props) => {
         setIsMomentumScrolling(false);
       }
 
-      // One item back or forward: the arrows of the scroll axis.
-      const [back, forward] = horizontal ? ['ArrowLeft', 'ArrowRight'] : ['ArrowUp', 'ArrowDown'];
-      const step = e.key === back ? -1 : e.key === forward ? 1 : 0;
-      if (step !== 0) {
+      // Steps go on from where a running animation is going, so quick presses add up; a wheel
+      // that loops steps round its ring, one without loop stops at its ends.
+      const from = animationTargetRef.current ?? Math.round(currentPositionRef.current);
+      const stepTo = (step: number) => {
         e.preventDefault();
-        let nextPosition = Math.round(currentPosition) + step;
-        if (!wraps) {
-          nextPosition = clampIndex(nextPosition, data.length);
-        }
-        animateToPosition(nextPosition);
-        return;
-      }
+        animateToPosition(wraps ? from + step : clampIndex(from + step, data.length));
+      };
 
+      // One item back or forward: the arrows of the scroll axis; five with PageUp and PageDown.
+      const [back, forward] = horizontal ? ['ArrowLeft', 'ArrowRight'] : ['ArrowUp', 'ArrowDown'];
       switch (e.key) {
+        case back:
+          stepTo(-1);
+          break;
+        case forward:
+          stepTo(1);
+          break;
+        case 'PageUp':
+          stepTo(-5);
+          break;
+        case 'PageDown':
+          stepTo(5);
+          break;
         case 'Home':
           e.preventDefault();
-          // Go to first item
           animateToPosition(0);
           break;
         case 'End':
           e.preventDefault();
-          // Go to last item
           animateToPosition(data.length - 1);
           break;
-        case 'PageUp': {
-          e.preventDefault();
-          // Go up 5 items or to beginning
-          let pageUpPosition = Math.round(currentPosition) - 5;
-          if (wraps) {
-            pageUpPosition = wrapIndex(pageUpPosition, data.length);
-          } else {
-            pageUpPosition = Math.max(0, pageUpPosition);
-          }
-          animateToPosition(pageUpPosition);
-          break;
-        }
-        case 'PageDown': {
-          e.preventDefault();
-          // Go down 5 items or to end
-          let pageDownPosition = Math.round(currentPosition) + 5;
-          if (wraps) {
-            pageDownPosition = wrapIndex(pageDownPosition, data.length);
-          } else {
-            pageDownPosition = Math.min(data.length - 1, pageDownPosition);
-          }
-          animateToPosition(pageDownPosition);
-          break;
-        }
         default:
           break;
       }
     },
-    [currentPosition, data.length, wraps, disabled, readOnly, horizontal, animateToPosition]
+    [data.length, wraps, disabled, readOnly, horizontal, animateToPosition]
   );
 
   // Handle focus
