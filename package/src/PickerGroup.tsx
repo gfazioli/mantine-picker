@@ -141,10 +141,11 @@ export const PickerGroup = factory<PickerGroupFactory>((_props) => {
   // wins for a column with its own value, since that is what the column shows.
   const shownRef = useRef<PickerGroupValue>({});
   const ownRef = useRef<PickerGroupValue>({});
-  // The names of the mounted columns. A column joins when it renders, before any effect of the
-  // commit that mounts it, so a change another column reports in that commit keeps its key; it
-  // leaves when it unmounts.
-  const columnsRef = useRef(new Set<string>());
+  // The names of the mounted columns, each with the instance that last took it. A column joins
+  // when it renders, before any effect of the commit that mounts it, so a change another column
+  // reports in that commit keeps its key; it leaves when it unmounts, unless a new instance (a
+  // column remounted by its key) has taken the name since.
+  const columnsRef = useRef(new Map<string, object>());
 
   const onPickerChange = useCallback((name: string, pickerValue: unknown) => {
     // An undefined entry (a column whose data was empty when another changed) does not hide
@@ -181,12 +182,14 @@ export const PickerGroup = factory<PickerGroupFactory>((_props) => {
     delete ownRef.current[name];
   }, []);
 
-  const joinGroup = useCallback((name: string) => {
-    columnsRef.current.add(name);
+  const joinGroup = useCallback((name: string, owner: object) => {
+    columnsRef.current.set(name, owner);
   }, []);
 
-  const leaveGroup = useCallback((name: string) => {
-    columnsRef.current.delete(name);
+  const leaveGroup = useCallback((name: string, owner: object) => {
+    if (columnsRef.current.get(name) === owner) {
+      columnsRef.current.delete(name);
+    }
   }, []);
 
   const context = useMemo<PickerGroupContextValue>(

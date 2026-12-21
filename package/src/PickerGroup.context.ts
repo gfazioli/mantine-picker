@@ -57,10 +57,11 @@ export interface PickerGroupContextValue {
   unregisterPicker: (name: string) => void;
   /**
    * A named Picker is one of the group's columns from its first render until it unmounts: only
-   * the columns' keys reach the group's onChange.
+   * the columns' keys reach the group's onChange. `owner` is the Picker instance, so an instance
+   * that unmounts leaves a name that a new instance has taken in the meantime.
    */
-  joinGroup: (name: string) => void;
-  leaveGroup: (name: string) => void;
+  joinGroup: (name: string, owner: object) => void;
+  leaveGroup: (name: string, owner: object) => void;
 }
 
 export const PickerGroupContext = createContext<PickerGroupContextValue | null>(null);
