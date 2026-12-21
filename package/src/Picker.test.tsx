@@ -662,22 +662,16 @@ describe('Picker', () => {
       }
     );
 
-    // Data that onScrollEnd shortens between the glide's last frame and its report: the report
-    // keeps the wheel on the data, as the glide's frames do.
-    it('keeps the wheel on an item when onScrollEnd shortens the data under a glide', () => {
+    // Data shortened between the glide's last frame and its report (a timer, another input): the
+    // report keeps the wheel on the data, as the glide's frames do.
+    it('keeps the wheel on an item when data shortens between a glide and its report', () => {
       jest.useFakeTimers();
       const onChange = jest.fn();
+      let shorten = () => {};
       function Shortened() {
         const [data, setData] = React.useState(Array.from({ length: 60 }, (_, i) => i));
-        return (
-          <Picker
-            data={data}
-            defaultValue={10}
-            loop={false}
-            onChange={onChange}
-            onScrollEnd={() => setData(Array.from({ length: 10 }, (_, i) => i))}
-          />
-        );
+        shorten = () => setData(Array.from({ length: 10 }, (_, i) => i));
+        return <Picker data={data} defaultValue={10} loop={false} onChange={onChange} />;
       }
       const { container } = render(<Shortened />);
       const listbox = container.querySelector<HTMLElement>('[role="listbox"]')!;
@@ -691,7 +685,14 @@ describe('Picker', () => {
         fireEvent.mouseMove(window, { clientY: 300 - step * 60 });
       }
       fireEvent.mouseUp(window);
-      for (let f = 0; f < 400; f++) {
+      frame();
+      expect(listbox.hasAttribute('data-momentum')).toBe(true);
+      for (let f = 0; f < 400 && listbox.hasAttribute('data-momentum'); f++) {
+        frame();
+      }
+      expect(onChange).not.toHaveBeenCalled();
+      act(() => shorten());
+      for (let f = 0; f < 60; f++) {
         frame();
       }
       jest.useRealTimers();
@@ -1621,6 +1622,60 @@ describe('Picker', () => {
         fireEvent.touchEnd(window, { touches: [] });
         settle();
         expect(option.style.transform).toBe(before);
+        expect(onChange).not.toHaveBeenCalled();
+      });
+
+      // Data that crosses the two-item limit under a press: the press keeps what it started as. One
+      // that could turn settles at release; one that could not stays still.
+      it('settles on the only item when data shrinks to one under a drag', () => {
+        const onChange = jest.fn();
+        let setData: (data: number[]) => void = () => {};
+        function Shrinking() {
+          const [data, set] = React.useState(Array.from({ length: 60 }, (_, i) => i));
+          setData = set;
+          return <Picker data={data} defaultValue={10} loop={false} onChange={onChange} />;
+        }
+        const { container } = render(<Shrinking />);
+        const listbox = container.querySelector<HTMLElement>('[role="listbox"]')!;
+        fireEvent.mouseDown(listbox, { clientY: 300 });
+        act(() => {
+          jest.advanceTimersByTime(16);
+        });
+        fireEvent.mouseMove(window, { clientY: 260 });
+        settle();
+        act(() => setData([0]));
+        settle();
+        fireEvent.mouseUp(window);
+        settle();
+        settle();
+        expect(listbox.querySelector('[data-selected]')?.textContent).toBe('0');
+        expect(onChange).toHaveBeenLastCalledWith(0);
+      });
+
+      it('does not jump when data grows from one item under a press', () => {
+        const onChange = jest.fn();
+        let setData: (data: number[]) => void = () => {};
+        function Growing() {
+          const [data, set] = React.useState([0]);
+          setData = set;
+          return <Picker data={data} defaultValue={0} loop={false} onChange={onChange} />;
+        }
+        const { container } = render(<Growing />);
+        const listbox = container.querySelector<HTMLElement>('[role="listbox"]')!;
+        fireEvent.mouseDown(listbox, { clientY: 200 });
+        act(() => {
+          jest.advanceTimersByTime(16);
+        });
+        fireEvent.mouseMove(window, { clientY: 100 });
+        settle();
+        act(() => setData(Array.from({ length: 10 }, (_, i) => i)));
+        settle();
+        fireEvent.mouseMove(window, { clientY: 99 });
+        settle();
+        expect(listbox.querySelector('[data-selected]')?.textContent).toBe('0');
+        fireEvent.mouseUp(window);
+        settle();
+        expect(listbox.querySelector('[data-selected]')?.textContent).toBe('0');
         expect(onChange).not.toHaveBeenCalled();
       });
 
