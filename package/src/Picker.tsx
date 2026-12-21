@@ -1542,6 +1542,10 @@ export const Picker = polymorphicFactory<PickerFactory>((_props) => {
 
       // Calculate the relative position from the current position
       const relativePos = virtualIndex - currentPosition;
+      // A loop shorter than the window draws an item more than once: only the copy nearest the
+      // centre takes the item's id, so ids stay unique and aria-activedescendant finds the centred one.
+      const nearestCopy =
+        !wraps || (relativePos > -data.length / 2 && relativePos <= data.length / 2);
       // The item's offset from the centre, in item sizes: CSS multiplies it by
       // --picker-item-height (or --picker-item-width), so a responsive size lays out right on
       // the first paint.
@@ -1617,7 +1621,7 @@ export const Picker = polymorphicFactory<PickerFactory>((_props) => {
           {...textProps}
           span
           key={key}
-          id={id ? `${id}-item-${dataIndex}` : undefined}
+          id={id && nearestCopy ? `${id}-item-${dataIndex}` : undefined}
           className={itemStyles.className}
           role="option"
           aria-selected={isSelected || undefined}

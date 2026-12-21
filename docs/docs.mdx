@@ -49,7 +49,7 @@ Set `orientation="horizontal"` to turn the wheel into a row: drag it sideways, s
 
 `Picker.Group` joins several pickers into one control, such as hours and minutes. Give each column a `name`: the group's `value`, `defaultValue` and `onChange` are objects keyed by those names, and `onChange` always carries every column, the untouched ones included. A column with its own `value` keeps it, and its own `onChange` still fires.
 
-Props such as `itemHeight`, `visibleItems`, `itemWidth`, `orientation`, `loop`, `enable3D`, `withMask`, `withHighlight`, `withDividers`, `size`, `disabled` and `readOnly` set on the group reach every column; a column's own prop wins. `separator` is rendered between the columns and `gap` sets the space between them.
+Props such as `itemHeight`, `visibleItems`, `itemWidth`, `orientation`, `loop`, `enable3D`, `withMask`, `withHighlight`, `withDividers`, `size`, `disabled` and `readOnly` set on the group reach every column; a column's own prop wins. `separator` is rendered between the columns and `gap` sets the space between them. The columns are the group's direct children, or an array of them: like the children of Mantine's `Stepper`, a Fragment counts as one child.
 
 <Demo data={demos.pickerGroup} />
 

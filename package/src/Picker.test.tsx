@@ -375,6 +375,22 @@ describe('Picker', () => {
     });
   });
 
+  describe('option ids', () => {
+    it('gives each item one id when a loop is shorter than the window', () => {
+      const { container } = render(
+        <Picker id="p" data={['A', 'B', 'C']} defaultValue="B" visibleItems={5} loop />
+      );
+      const listbox = container.querySelector<HTMLElement>('[role="listbox"]')!;
+      const options = Array.from(listbox.querySelectorAll<HTMLElement>('[role="option"]'));
+      expect(options.length).toBeGreaterThan(3);
+      const ids = options.map((option) => option.id).filter(Boolean);
+      expect(ids.sort()).toEqual(['p-item-0', 'p-item-1', 'p-item-2']);
+      const active = document.getElementById(listbox.getAttribute('aria-activedescendant')!);
+      expect(active).toHaveTextContent('B');
+      expect(active).toHaveAttribute('data-selected');
+    });
+  });
+
   describe('focus (#73)', () => {
     // jsdom does not move focus on a press, so these check that the press is left to the browser,
     // which focuses the listbox (tabIndex 0) without a keyboard focus ring.
