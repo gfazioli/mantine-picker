@@ -849,7 +849,17 @@ export const Picker = polymorphicFactory<PickerFactory>((_props) => {
   );
 
   // Handle external value changes (controlled) or initial defaultValue (uncontrolled)
+  //
+  // A column with no value yet that gets one in the middle of a drag, a flick or a wheel takes
+  // it without moving: in a Picker.Group that value is the item the wheel was passing when
+  // another column changed, and the gesture ends with its own onChange.
+  const gestureRef = useRef(false);
+  gestureRef.current = isDragging || isMomentumScrolling || isWheeling;
   useEffect(() => {
+    if (prevValueRef.current === undefined && _value !== undefined && gestureRef.current) {
+      prevValueRef.current = _value;
+      return;
+    }
     if (_value !== prevValueRef.current && selectedIndex !== -1) {
       if (animate) {
         const targetPosition = findBestPathToValue(selectedIndex);

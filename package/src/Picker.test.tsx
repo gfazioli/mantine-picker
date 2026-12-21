@@ -687,6 +687,70 @@ describe('Picker', () => {
       expect(selected(yearBox)).toBe('2016');
     });
 
+    it('lets a flick finish when another column changes in flight', () => {
+      const hourData = Array.from({ length: 24 }, (_, i) => i);
+      const frame = () =>
+        act(() => {
+          jest.advanceTimersByTime(16);
+        });
+      // A group with no value: flick the hours up, optionally step the minutes at frame 6.
+      const flight = (stepMinutes: boolean) => {
+        const onChange = jest.fn();
+        const { container, unmount } = render(
+          <Picker.Group loop={false} onChange={onChange}>
+            <Picker name="hours" data={hourData} />
+            <Picker name="minutes" data={minutes} />
+          </Picker.Group>
+        );
+        const [hoursBox, minutesBox] = listboxes(container);
+        fireEvent.mouseDown(hoursBox, { clientY: 300 });
+        for (let step = 1; step <= 4; step++) {
+          frame();
+          fireEvent.mouseMove(window, { clientY: 300 - step * 60 });
+        }
+        fireEvent.mouseUp(window);
+        for (let f = 0; f < 260; f++) {
+          if (stepMinutes && f === 6) {
+            fireEvent.keyDown(minutesBox, { key: 'ArrowDown' });
+          }
+          frame();
+        }
+        const landed = selected(hoursBox);
+        const last = onChange.mock.calls[onChange.mock.calls.length - 1]?.[0];
+        unmount();
+        return { landed, last };
+      };
+      const control = flight(false);
+      const interrupted = flight(true);
+      expect(Number(control.landed)).toBeGreaterThan(5);
+      expect(interrupted.landed).toBe(control.landed);
+      expect(interrupted.last).toEqual({ hours: Number(control.landed), minutes: '15' });
+    });
+
+    it('carries a column whose data arrived after another column changed', () => {
+      const onChange = jest.fn();
+      function Async() {
+        const [cities, setCities] = React.useState<string[]>([]);
+        return (
+          <>
+            <Picker.Group loop={false} onChange={onChange}>
+              <Picker name="city" data={cities} />
+              <Picker name="minutes" data={minutes} />
+            </Picker.Group>
+            <button type="button" onClick={() => setCities(['Rome', 'Milan'])}>
+              load
+            </button>
+          </>
+        );
+      }
+      const { container, getByRole } = render(<Async />);
+      const minutesBox = listboxes(container)[1];
+      press(minutesBox, 'ArrowDown');
+      fireEvent.click(getByRole('button', { name: 'load' }));
+      press(minutesBox, 'ArrowDown');
+      expect(onChange).toHaveBeenLastCalledWith({ city: 'Rome', minutes: '30' });
+    });
+
     it("reports a column's own value, not the group's, in onChange", () => {
       const onChange = jest.fn();
       const { container } = render(
