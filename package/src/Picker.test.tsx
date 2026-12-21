@@ -2081,6 +2081,54 @@ describe('Picker', () => {
       }
     );
 
+    // A column that mounts again under its own name (a key that follows the format) leaves the
+    // group as the old instance unmounts, after the new one joined in its render: the name stays.
+    it('keeps the key of a column remounted by key in the commit of a change', () => {
+      jest.useFakeTimers();
+      const onChange = jest.fn();
+      const h24 = Array.from({ length: 24 }, (_, i) => String(i).padStart(2, '0'));
+      const h12 = Array.from({ length: 12 }, (_, i) => String(i + 1).padStart(2, '0'));
+      function Remounted() {
+        const [twelve, setTwelve] = React.useState(false);
+        const [value, setValue] = React.useState<Record<string, unknown>>({
+          hour: '15',
+          minute: '30',
+        });
+        return (
+          <>
+            <Picker.Group
+              value={value}
+              onChange={(next) => {
+                onChange(next);
+                setValue(next);
+              }}
+            >
+              <Picker name="hour" data={twelve ? h12 : h24} loop={false} />
+              <Picker
+                key={twelve ? 'm12' : 'm24'}
+                name="minute"
+                data={['00', '15', '30', '45']}
+                loop={false}
+              />
+            </Picker.Group>
+            <button type="button" onClick={() => setTwelve(true)}>
+              12h
+            </button>
+          </>
+        );
+      }
+      const { container, getByRole } = render(<Remounted />);
+      fireEvent.click(getByRole('button', { name: '12h' }));
+      act(() => {
+        jest.advanceTimersByTime(1000);
+      });
+      jest.useRealTimers();
+      expect(onChange.mock.calls[0]).toEqual([{ hour: '12', minute: '30' }]);
+      expect(
+        listboxes(container).map((box) => box.querySelector('[data-selected]')?.textContent)
+      ).toEqual(['12', '30']);
+    });
+
     it("reports a column's own value, not the group's, in onChange", () => {
       const onChange = jest.fn();
       const { container } = render(

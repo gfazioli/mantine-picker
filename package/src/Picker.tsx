@@ -679,16 +679,17 @@ export const Picker = polymorphicFactory<PickerFactory>((_props) => {
   // when the column unmounts.
   const joinGroup = group?.joinGroup;
   const leaveGroup = group?.leaveGroup;
+  const [groupOwner] = useState(() => ({}));
   if (joinGroup && groupName !== undefined) {
-    joinGroup(groupName);
+    joinGroup(groupName, groupOwner);
   }
   useIsomorphicEffect(() => {
     if (!joinGroup || !leaveGroup || groupName === undefined) {
       return undefined;
     }
-    joinGroup(groupName);
-    return () => leaveGroup(groupName);
-  }, [joinGroup, leaveGroup, groupName]);
+    joinGroup(groupName, groupOwner);
+    return () => leaveGroup(groupName, groupOwner);
+  }, [joinGroup, leaveGroup, groupName, groupOwner]);
   const ownValue = value !== undefined;
   useEffect(() => {
     if (!registerPicker || !unregisterPicker || groupName === undefined) {
