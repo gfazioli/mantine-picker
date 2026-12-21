@@ -1,7 +1,7 @@
 import { render } from '@mantine-tests/core';
 import { act, fireEvent } from '@testing-library/react';
 import React from 'react';
-import { Picker } from './Picker';
+import { Picker, type PickerProps } from './Picker';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
@@ -703,6 +703,153 @@ describe('Picker', () => {
       settle();
       expect(selected(listbox)).toBe('Date');
       expect(onChange).not.toHaveBeenCalled();
+    });
+
+    // jsdom lays nothing out: the listbox gets a browser's box, 3 items of 40 px, centre at 60.
+    const mount = (props: Partial<PickerProps> = {}) => {
+      const onChange = jest.fn();
+      const { container } = render(<Picker data={sampleData} onChange={onChange} {...props} />);
+      const listbox = container.querySelector<HTMLElement>('[role="listbox"]')!;
+      listbox.getBoundingClientRect = () =>
+        ({
+          x: 0,
+          y: 0,
+          top: 0,
+          left: 0,
+          width: 180,
+          height: 120,
+          right: 180,
+          bottom: 120,
+        }) as DOMRect;
+      return { onChange, listbox };
+    };
+    const numbers = Array.from({ length: 60 }, (_, i) => i);
+    // A fast upward drag released at once: the wheel glides on for twenty items and more.
+    const flick = (listbox: HTMLElement) => {
+      fireEvent.mouseDown(listbox, { clientY: 300 });
+      for (let step = 1; step <= 4; step++) {
+        wait(16);
+        fireEvent.mouseMove(window, { clientY: 300 - step * 60 });
+      }
+      fireEvent.mouseUp(window, { clientY: 60 });
+    };
+    const centred = (listbox: HTMLElement) =>
+      Number(document.getElementById(listbox.getAttribute('aria-activedescendant')!)?.textContent);
+    // A drag of `items` items forward, held still long enough to leave no momentum.
+    const drag = (listbox: HTMLElement, items: number) => {
+      fireEvent.mouseDown(listbox, { clientY: 100 });
+      fireEvent.mouseMove(window, { clientY: 100 - items * 40 });
+      wait(100);
+      fireEvent.mouseUp(window, { clientY: 100 - items * 40 });
+    };
+
+    it('stops a glide where a tap catches it, and the tap selects nothing', () => {
+      const { onChange, listbox } = mount({ id: 'g', data: numbers, loop: false });
+      flick(listbox);
+      wait(100);
+      const caught = centred(listbox);
+      expect(caught).toBeGreaterThan(0);
+      // The tap lands one item below the centre: catching the wheel does not select that item.
+      fireEvent.mouseDown(listbox, { clientY: 100 });
+      fireEvent.mouseUp(window, { clientY: 100 });
+      settle();
+      expect(Number(selected(listbox))).toBe(caught);
+      expect(onChange.mock.calls).toEqual([[caught]]);
+    });
+
+    it('drags on from where a press catches a glide', () => {
+      const { onChange, listbox } = mount({ id: 'g', data: numbers, loop: false });
+      flick(listbox);
+      wait(100);
+      const caught = centred(listbox);
+      drag(listbox, 2);
+      settle();
+      expect(Number(selected(listbox))).toBe(caught + 2);
+      expect(onChange.mock.calls).toEqual([[caught + 2]]);
+    });
+
+    it('drags on from where a press catches a step under way', () => {
+      const { onChange, listbox } = mount({ defaultValue: 'Apple' });
+      fireEvent.keyDown(listbox, { key: 'ArrowDown' });
+      wait(16);
+      drag(listbox, 2);
+      settle();
+      expect(selected(listbox)).toBe('Cherry');
+      expect(onChange.mock.calls).toEqual([['Cherry']]);
+    });
+
+    it('stops a step under way where a tap catches it, and the tap selects nothing', () => {
+      const { onChange, listbox } = mount({ defaultValue: 'Apple' });
+      fireEvent.keyDown(listbox, { key: 'ArrowDown' });
+      wait(16);
+      fireEvent.mouseDown(listbox, { clientY: 100 });
+      fireEvent.mouseUp(window, { clientY: 100 });
+      settle();
+      expect(selected(listbox)).toBe('Apple');
+      expect(onChange).not.toHaveBeenCalled();
+    });
+
+    // 500 px of wheel is one item of 40 px.
+    it('adds a wheel step to the step under way', () => {
+      const { onChange, listbox } = mount({ defaultValue: 'Apple' });
+      fireEvent.keyDown(listbox, { key: 'ArrowDown' });
+      wait(16);
+      fireEvent.wheel(listbox, { deltaY: 500 });
+      settle();
+      expect(selected(listbox)).toBe('Cherry');
+      expect(onChange.mock.calls).toEqual([['Cherry']]);
+    });
+
+    it('wheels on from where a wheel step catches a glide', () => {
+      const { onChange, listbox } = mount({ id: 'g', data: numbers, loop: false });
+      flick(listbox);
+      wait(100);
+      const caught = centred(listbox);
+      fireEvent.wheel(listbox, { deltaY: 500 });
+      settle();
+      expect(Number(selected(listbox))).toBe(caught + 1);
+      expect(onChange.mock.calls).toEqual([[caught + 1]]);
+    });
+
+    it('lets a press take over from the wheel before its snap', () => {
+      const { onChange, listbox } = mount({ defaultValue: 'Apple' });
+      fireEvent.wheel(listbox, { deltaY: 500 });
+      wait(50);
+      // The press holds the wheel two items on for longer than the wheel's snap takes.
+      fireEvent.mouseDown(listbox, { clientY: 100 });
+      fireEvent.mouseMove(window, { clientY: 20 });
+      wait(600);
+      expect(onChange).not.toHaveBeenCalled();
+      fireEvent.mouseUp(window, { clientY: 20 });
+      settle();
+      expect(selected(listbox)).toBe('Date');
+      expect(onChange.mock.calls).toEqual([['Date']]);
+    });
+
+    it('leaves a drag to the press: a wheel step under it is dropped', () => {
+      const { onChange, listbox } = mount({ defaultValue: 'Apple' });
+      fireEvent.mouseDown(listbox, { clientY: 100 });
+      fireEvent.mouseMove(window, { clientY: 60 });
+      fireEvent.wheel(listbox, { deltaY: 500 });
+      wait(600);
+      expect(onChange).not.toHaveBeenCalled();
+      fireEvent.mouseUp(window, { clientY: 60 });
+      settle();
+      expect(selected(listbox)).toBe('Banana');
+      expect(onChange.mock.calls).toEqual([['Banana']]);
+    });
+
+    // A touch tap is followed by the mouse events the browser sends for it.
+    it('leaves the mouse events after a touch tap to the tap', () => {
+      const { onChange, listbox } = mount({ defaultValue: 'Cherry' });
+      fireEvent.touchStart(listbox, { touches: [{ clientX: 90, clientY: 100 }] });
+      fireEvent.touchEnd(window);
+      fireEvent.mouseDown(listbox, { clientX: 90, clientY: 100 });
+      fireEvent.mouseUp(window, { clientX: 90, clientY: 100 });
+      fireEvent.click(listbox, { clientX: 90, clientY: 100, detail: 1 });
+      settle();
+      expect(selected(listbox)).toBe('Date');
+      expect(onChange.mock.calls).toEqual([['Date']]);
     });
   });
 
