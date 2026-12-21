@@ -4,11 +4,13 @@ import type { StylesApiData } from '../components/styles-api.types';
 export const PickerStylesApi: StylesApiData<PickerFactory> = {
   selectors: {
     root: 'Root element',
-    container: 'Container element',
+    wrapper: 'Element that holds the highlight, mask, dividers, sections and container',
+    container: 'Scrollable listbox that holds the items',
     item: 'Item element',
-    mask: 'Mask element',
-    highlight: 'Highlight element',
-    dividers: 'Dividers element',
+    mask: 'Gradient fade over the edges',
+    highlight: 'Background behind the selected item',
+    dividers: 'Lines around the selected item',
+    section: 'Left and right section',
   },
 
   vars: {
@@ -31,5 +33,14 @@ export const PickerStylesApi: StylesApiData<PickerFactory> = {
     { modifier: 'data-readonly', selector: 'root', condition: '`readOnly` prop is `true`' },
     { modifier: 'data-3d', selector: 'root', condition: '`enable3D` prop is `true`' },
     { modifier: 'data-focused', selector: 'root', condition: 'Picker has focus' },
+    { modifier: 'data-selected', selector: 'item', condition: 'Item is the selected one' },
+    {
+      modifier: 'data-dragging',
+      selector: ['container', 'item'],
+      condition: 'The user is dragging the wheel',
+    },
+    { modifier: 'data-wheeling', selector: 'item', condition: 'The mouse wheel is scrolling' },
+    { modifier: 'data-momentum', selector: 'item', condition: 'Momentum scrolling after a drag' },
+    { modifier: 'data-position', selector: 'section', condition: '`left` or `right`' },
   ],
 };

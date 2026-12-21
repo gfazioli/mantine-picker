@@ -16,7 +16,15 @@ import { useMergedRef, useUncontrolled } from '@mantine/hooks';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import classes from './Picker.module.css';
 
-export type PickerStylesNames = 'root' | 'container' | 'item' | 'mask' | 'highlight' | 'dividers';
+export type PickerStylesNames =
+  | 'root'
+  | 'wrapper'
+  | 'container'
+  | 'item'
+  | 'mask'
+  | 'highlight'
+  | 'dividers'
+  | 'section';
 
 export type PickerCssVariables = {
   root:
@@ -1302,6 +1310,10 @@ export const Picker = polymorphicFactory<PickerFactory>((_props) => {
   const renderItems = () => {
     const items = [];
 
+    // Resolve the item's Styles API entry once per render: its className and its `styles.item`
+    // are the same for every item, so the per-item cost is one object spread, not a getStyles call.
+    const itemStyles = getStyles('item');
+
     // Calculate the range of indices to render
     // We use exactly the number of visible items specified, plus a small buffer for smooth scrolling
     const visibleRange = Math.max(
@@ -1382,10 +1394,11 @@ export const Picker = polymorphicFactory<PickerFactory>((_props) => {
             span
             key={key}
             id={id ? `${id}-item-${dataIndex}` : undefined}
-            className={classes.item}
+            className={itemStyles.className}
             role="option"
             aria-selected={isSelected || undefined}
             style={{
+              ...itemStyles.style,
               transform,
               opacity,
               height: `${itemHeight || 40}px`,
@@ -1419,13 +1432,13 @@ export const Picker = polymorphicFactory<PickerFactory>((_props) => {
 
   // Render the sections
   const renderLeftSection = leftSection && (
-    <div className={classes.section} data-position="left" style={{ width: leftSectionWidth }}>
+    <div {...getStyles('section', { style: { width: leftSectionWidth } })} data-position="left">
       {leftSection}
     </div>
   );
 
   const renderRightSection = rightSection && (
-    <div className={classes.section} data-position="right" style={{ width: rightSectionWidth }}>
+    <div {...getStyles('section', { style: { width: rightSectionWidth } })} data-position="right">
       {rightSection}
     </div>
   );
@@ -1471,17 +1484,29 @@ export const Picker = polymorphicFactory<PickerFactory>((_props) => {
         </div>
       )}
 
-      <div className={classes.pickerWrapper}>
-        {withHighlight && <div className={classes.highlight} />}
-        {withMask && <div className={classes.mask} />}
-        {withDividers && <div className={classes.dividers} />}
+      <div {...getStyles('wrapper')}>
+        {withHighlight && <div {...getStyles('highlight')} />}
+        {withMask && <div {...getStyles('mask')} />}
+        {withDividers && <div {...getStyles('dividers')} />}
 
         {renderLeftSection}
         {renderRightSection}
 
         <div
           ref={containerRef}
-          className={classes.container}
+          {...getStyles('container', {
+            style: {
+              cursor: disabled
+                ? 'not-allowed'
+                : readOnly
+                  ? 'default'
+                  : isDragging
+                    ? 'grabbing'
+                    : 'grab',
+              perspective: enable3D ? `${perspective}px` : undefined,
+              transformStyle: enable3D ? 'preserve-3d' : undefined,
+            },
+          })}
           onMouseDown={disabled || readOnly ? undefined : handleMouseDown}
           onTouchStart={disabled || readOnly ? undefined : handleTouchStart}
           onKeyDown={disabled || readOnly ? undefined : handleKeyDown}
@@ -1492,17 +1517,6 @@ export const Picker = polymorphicFactory<PickerFactory>((_props) => {
           aria-activedescendant={id ? `${id}-item-${Math.round(currentPosition)}` : undefined}
           aria-disabled={disabled || undefined}
           aria-readonly={readOnly || undefined}
-          style={{
-            cursor: disabled
-              ? 'not-allowed'
-              : readOnly
-                ? 'default'
-                : isDragging
-                  ? 'grabbing'
-                  : 'grab',
-            perspective: enable3D ? `${perspective}px` : undefined,
-            transformStyle: enable3D ? 'preserve-3d' : undefined,
-          }}
           data-animating={isAnimating || undefined}
           data-wheeling={isWheeling || undefined}
           data-momentum={isMomentumScrolling || undefined}
