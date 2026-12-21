@@ -528,6 +528,52 @@ describe('Picker', () => {
     });
   });
 
+  describe('momentum', () => {
+    const data = Array.from({ length: 60 }, (_, i) => i);
+    const frame = () =>
+      act(() => {
+        jest.advanceTimersByTime(16);
+      });
+
+    beforeEach(() => {
+      jest.useFakeTimers();
+    });
+
+    afterEach(() => {
+      jest.useRealTimers();
+    });
+
+    // A 240 px upward drag in four 60 px steps, one per frame, then release: where does it land?
+    const flick = (strict: boolean) => {
+      const onChange = jest.fn();
+      const picker = <Picker data={data} loop={false} onChange={onChange} />;
+      const { container, unmount } = render(
+        strict ? <React.StrictMode>{picker}</React.StrictMode> : picker
+      );
+      const listbox = container.querySelector<HTMLElement>('[role="listbox"]')!;
+      fireEvent.mouseDown(listbox, { clientY: 300 });
+      for (let step = 1; step <= 4; step++) {
+        frame();
+        fireEvent.mouseMove(window, { clientY: 300 - step * 60 });
+      }
+      fireEvent.mouseUp(window);
+      for (let f = 0; f < 300; f++) {
+        frame();
+      }
+      const landed = Number(listbox.querySelector('[data-selected]')?.textContent);
+      const calls = onChange.mock.calls.map(([value]) => value);
+      unmount();
+      return { landed, calls };
+    };
+
+    it('glides on under React.StrictMode as without it (#72)', () => {
+      const plain = flick(false);
+      const strict = flick(true);
+      expect(plain.landed).toBeGreaterThan(20);
+      expect(strict).toEqual(plain);
+    });
+  });
+
   describe('option ids', () => {
     it('gives each item one id when a loop is shorter than the window', () => {
       const { container } = render(
