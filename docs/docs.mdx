@@ -152,7 +152,7 @@ In addition to the `disabled` prop, you can use the `readOnly` prop to make the 
 
 ## Accessibility
 
-The Picker component provides built-in keyboard navigation and screen reader support. It takes focus from Tab or from a press, so the keys below work after a drag too. Keyboard focus draws Mantine's focus ring around the wheel, a press does not; `theme.focusRing` applies (`'always'` draws it for a press too, `'never'` hides it):
+The Picker component provides built-in keyboard navigation and screen reader support. It takes focus from Tab or from a press, so the keys below work after a drag too; a disabled or read-only picker takes it from neither. Keyboard focus draws Mantine's focus ring around the wheel, a press does not; `theme.focusRing` applies (`'always'` draws it for a press too, `'never'` hides it):
 
 - **Arrow Up/Down** — move one item up/down (**Arrow Left/Right** when `orientation="horizontal"`)
 - **Home/End** — jump to first/last item

@@ -1449,6 +1449,25 @@ describe('Picker', () => {
       jest.useRealTimers();
     });
 
+    it.each([
+      ['disabled', { disabled: true }],
+      ['readOnly', { readOnly: true }],
+    ])('takes no tap and no drag when %s', (_, props) => {
+      const onChange = jest.fn();
+      const { container } = render(
+        <Picker data={sampleData} defaultValue="Cherry" onChange={onChange} {...props} />
+      );
+      const listbox = laidOut(container.querySelector<HTMLElement>('[role="listbox"]')!);
+      tap(listbox, { clientY: 100 });
+      fireEvent.mouseDown(listbox, { clientX: 90, clientY: 60 });
+      fireEvent.mouseMove(window, { clientX: 90, clientY: 10 });
+      expect(listbox).not.toHaveAttribute('data-dragging');
+      fireEvent.mouseUp(window, { clientX: 90, clientY: 10 });
+      settle();
+      expect(selected(listbox)).toBe('Cherry');
+      expect(onChange).not.toHaveBeenCalled();
+    });
+
     it.each([true, false])('selects a neighbour below and above (enable3D: %s)', (enable3D) => {
       const onChange = jest.fn();
       const { container } = render(
@@ -1872,12 +1891,22 @@ describe('Picker', () => {
       expect(css).toContain('outline: 2px solid var(--mantine-primary-color-filled)');
     });
 
-    it('stays out of the tab order and unfocused with focusable={false}', () => {
-      const { container } = render(<Picker data={sampleData} focusable={false} />);
+    // A picker out of the tab order cancels every press, with any button, so a press never takes
+    // focus from the page (a dropdown's input that closes it on blur, say).
+    it.each([
+      ['focusable={false}', { focusable: false }],
+      ['disabled', { disabled: true }],
+      ['readOnly', { readOnly: true }],
+      ['disabled and focusable={false}', { disabled: true, focusable: false }],
+      ['readOnly and focusable={false}', { readOnly: true, focusable: false }],
+    ])('stays out of the tab order and takes no focus from a press when %s', (_, props) => {
+      const { container } = render(<Picker data={sampleData} {...props} />);
       const listbox = container.querySelector<HTMLElement>('[role="listbox"]')!;
       expect(listbox).toHaveAttribute('tabindex', '-1');
-      expect(fireEvent.mouseDown(listbox, { clientY: 100 })).toBe(false);
-      fireEvent.mouseUp(window);
+      for (const button of [0, 2]) {
+        expect(fireEvent.mouseDown(listbox, { clientY: 100, button })).toBe(false);
+        fireEvent.mouseUp(window, { clientY: 100, button });
+      }
       expect(document.activeElement).not.toBe(listbox);
     });
   });
