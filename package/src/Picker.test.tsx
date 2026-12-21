@@ -2188,6 +2188,47 @@ describe('Picker', () => {
       expect(options(container).length).toBeGreaterThanOrEqual(13);
     });
 
+    // A held key repeats faster than the wheel turns: its target nears the edge well before the
+    // wheel does, so more is asked from the target, and the presses go on into the new items.
+    // At 0 ms the wheel has not moved at all when the target gets there.
+    it.each([0, 18, 24])('asks for more ahead of keys pressed every %i ms', (gap) => {
+      jest.useFakeTimers();
+      const onChange = jest.fn();
+      const asked: string[] = [];
+      function Years() {
+        const [years, setYears] = React.useState(range(2016, 2036));
+        return (
+          <Picker
+            data={years}
+            defaultValue={2026}
+            loop={false}
+            onChange={onChange}
+            onLoadMore={(direction) => {
+              asked.push(direction);
+              if (direction === 'start') {
+                setYears((current) => [...range(current[0] - 20, current[0] - 1), ...current]);
+              }
+            }}
+          />
+        );
+      }
+      const { container } = render(<Years />);
+      const listbox = container.querySelector<HTMLElement>('[role="listbox"]')!;
+      for (let key = 0; key < 12; key++) {
+        fireEvent.keyDown(listbox, { key: 'ArrowUp' });
+        act(() => {
+          jest.advanceTimersByTime(gap);
+        });
+      }
+      act(() => {
+        jest.advanceTimersByTime(1000);
+      });
+      jest.useRealTimers();
+      expect(selected(container)).toBe('2014');
+      expect(onChange).toHaveBeenLastCalledWith(2014);
+      expect(asked).toEqual(['start']);
+    });
+
     it('keeps an uncontrolled picker on its item when items are prepended', () => {
       function Harness() {
         const [data, setData] = React.useState(range(2000, 2010));
