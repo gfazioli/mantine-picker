@@ -1009,7 +1009,11 @@ export const Picker = polymorphicFactory<PickerFactory>((_props) => {
         setCurrentPosition((position) => position + shift);
       }
     }
-    const moving = isDragging || isMomentumScrolling || isWheeling || animationRef.current !== null;
+    const moving =
+      isDragging ||
+      isWheeling ||
+      animationRef.current !== null ||
+      momentumAnimationRef.current !== null;
     if (moving || _value !== prevValueRef.current) {
       return;
     }
@@ -1137,7 +1141,6 @@ export const Picker = polymorphicFactory<PickerFactory>((_props) => {
         momentumAnimationRef.current = requestAnimationFrame(momentumScroll);
       } else {
         // End of momentum, snap directly to nearest item WITHOUT animation
-        momentumAnimationRef.current = null;
         setIsMomentumScrolling(false);
 
         // Find the nearest item
@@ -1152,8 +1155,10 @@ export const Picker = polymorphicFactory<PickerFactory>((_props) => {
         setCurrentPosition(roundedPosition);
 
         // Update the DOM before calling onChange; items prepended in between (onLoadMore asked
-        // by this very snap) move the index with them.
-        requestAnimationFrame(() => {
+        // by this very snap) move the index with them. Until that frame the glide is not over:
+        // its handle stays, so data changed in between does not take the wheel for one at rest.
+        momentumAnimationRef.current = requestAnimationFrame(() => {
+          momentumAnimationRef.current = null;
           snapAndNotifyRef.current(roundedPosition + readShift());
         });
       }

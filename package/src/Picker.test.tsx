@@ -533,6 +533,45 @@ describe('Picker', () => {
       expect(onChange).not.toHaveBeenCalled();
     });
 
+    // A parent that re-renders when a glide ends (onScrollEnd sets state) with a data array built
+    // in its render, as the scroll events demo does: the glide still reports where it landed.
+    it.each([true, false])(
+      'lets a glide report its item when the parent re-renders at its end (loop: %s)',
+      (loop) => {
+        const onChange = jest.fn();
+        function Demo() {
+          const [, setEnds] = React.useState(0);
+          return (
+            <Picker
+              data={Array.from({ length: 60 }, (_, i) => i)}
+              loop={loop}
+              defaultValue={10}
+              onChange={onChange}
+              onScrollEnd={() => setEnds((n) => n + 1)}
+            />
+          );
+        }
+        const { container } = render(<Demo />);
+        const listbox = container.querySelector<HTMLElement>('[role="listbox"]')!;
+        const frame = () =>
+          act(() => {
+            jest.advanceTimersByTime(16);
+          });
+        fireEvent.mouseDown(listbox, { clientY: 300 });
+        for (let step = 1; step <= 4; step++) {
+          frame();
+          fireEvent.mouseMove(window, { clientY: 300 - step * 60 });
+        }
+        fireEvent.mouseUp(window);
+        for (let f = 0; f < 400; f++) {
+          frame();
+        }
+        const landed = Number(selected(listbox));
+        expect(landed).toBeGreaterThan(20);
+        expect(onChange.mock.calls).toEqual([[landed]]);
+      }
+    );
+
     it('keeps a single item on screen with the default loop', () => {
       const onChange = jest.fn();
       const { container } = render(<Picker data={['Only']} onChange={onChange} />);
@@ -755,6 +794,19 @@ describe('Picker', () => {
       settle();
       expect(Number(selected(listbox))).toBe(caught);
       expect(onChange.mock.calls).toEqual([[caught]]);
+    });
+
+    it('takes a tap after a glide has come to rest as a tap at rest', () => {
+      const { onChange, listbox } = mount({ id: 'g', data: numbers, loop: false });
+      flick(listbox);
+      settle();
+      settle();
+      const landed = centred(listbox);
+      fireEvent.mouseDown(listbox, { clientY: 100 });
+      fireEvent.mouseUp(window, { clientY: 100 });
+      settle();
+      expect(Number(selected(listbox))).toBe(landed + 1);
+      expect(onChange.mock.calls).toEqual([[landed], [landed + 1]]);
     });
 
     it('drags on from where a press catches a glide', () => {
