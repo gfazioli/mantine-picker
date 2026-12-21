@@ -392,6 +392,14 @@ describe('Picker', () => {
       expect(listbox.style.userSelect).toBe('none');
     });
 
+    it('drags only with the primary button', () => {
+      const { container } = render(<Picker data={sampleData} />);
+      const listbox = container.querySelector<HTMLElement>('[role="listbox"]')!;
+      fireEvent.mouseDown(listbox, { clientY: 100, button: 2 });
+      expect(listbox).not.toHaveAttribute('data-dragging');
+      expect(fireEvent(document, new Event('selectstart', { cancelable: true }))).toBe(true);
+    });
+
     it('stays out of the tab order and unfocused with focusable={false}', () => {
       const { container } = render(<Picker data={sampleData} focusable={false} />);
       const listbox = container.querySelector<HTMLElement>('[role="listbox"]')!;
@@ -826,6 +834,41 @@ describe('Picker', () => {
   });
 
   describe('onLoadMore and the bounded render window (#27)', () => {
+    it("runs a jump of more than one item without the items' CSS transition", () => {
+      jest.useFakeTimers();
+      const frames = (count: number) => {
+        for (let i = 0; i < count; i++) {
+          act(() => {
+            jest.advanceTimersByTime(16);
+          });
+        }
+      };
+      try {
+        const data = Array.from({ length: 30 }, (_, i) => `i${i}`);
+        const { container } = render(<Picker data={data} defaultValue="i5" loop={false} />);
+        frames(30);
+        const listbox = container.querySelector<HTMLElement>('[role="listbox"]')!;
+        const transitions = () =>
+          Array.from(listbox.querySelectorAll<HTMLElement>('[role="option"]')).map(
+            (item) => item.style.transition
+          );
+        // One step keeps the items' transition: the window covers it.
+        fireEvent.keyDown(listbox, { key: 'ArrowDown' });
+        frames(1);
+        expect(transitions().every((transition) => transition === '')).toBe(true);
+        frames(30);
+        // A jump to the end would draw the items behind the animation and leave the wheel empty.
+        fireEvent.keyDown(listbox, { key: 'End' });
+        frames(1);
+        expect(transitions().every((transition) => transition === 'none')).toBe(true);
+        frames(40);
+        expect(listbox.querySelector('[data-selected]')).toHaveTextContent('i29');
+        expect(transitions().every((transition) => transition === '')).toBe(true);
+      } finally {
+        jest.useRealTimers();
+      }
+    });
+
     const range = (from: number, to: number) =>
       Array.from({ length: to - from + 1 }, (_, i) => from + i);
 
