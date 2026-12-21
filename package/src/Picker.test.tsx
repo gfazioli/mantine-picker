@@ -750,6 +750,7 @@ describe('Picker', () => {
 
     it('keeps the selected item in place when items are prepended', () => {
       const onChange = jest.fn();
+      const asked: string[] = [];
       function Years() {
         const [years, setYears] = React.useState(range(2000, 2010));
         return (
@@ -760,6 +761,7 @@ describe('Picker', () => {
             animate={false}
             onChange={onChange}
             onLoadMore={(direction) => {
+              asked.push(direction);
               if (direction === 'start') {
                 setYears((current) => [...range(current[0] - 10, current[0] - 1), ...current]);
               }
@@ -773,6 +775,8 @@ describe('Picker', () => {
       expect(texts).toContain('2000');
       expect(texts).toContain('1999');
       expect(onChange).not.toHaveBeenCalled();
+      // Asked once: the prepend moved the wheel 10 items away from the start edge.
+      expect(asked).toEqual(['start']);
     });
 
     it('keeps an uncontrolled picker on its item when items are prepended', () => {
