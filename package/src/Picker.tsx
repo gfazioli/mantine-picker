@@ -1666,10 +1666,16 @@ export const Picker = polymorphicFactory<PickerFactory>((_props) => {
   // Handle click on an item
   // A click on an item with no pointer press behind it (a screen reader, element.click()): a
   // pointer's click (detail of 1 or more) is the tap's, handled on release. The wheel turns to the
-  // item's own copy, the visually direct way round a loop, and snaps and notifies at the end.
+  // item's own copy, the visually direct way round a loop, and snaps and notifies at the end. On
+  // the item already at the centre, at rest, there is nothing to turn: it snaps and notifies at
+  // once, as a tap there does, so an item only shown (no value yet) becomes the value.
   const handleItemClick = (e: React.MouseEvent, virtualIndex: number) => {
     const isInteractionDisabled = disabled || readOnly;
     if (e.detail > 0 || isDragging || isInteractionDisabled || isMomentumScrolling) {
+      return;
+    }
+    if (animationRef.current === null && virtualIndex === currentPositionRef.current) {
+      snapAndNotify(virtualIndex);
       return;
     }
     animateToPosition(virtualIndex);
