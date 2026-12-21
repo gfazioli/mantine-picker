@@ -12,8 +12,8 @@ export default function HomePage() {
       <PageHeader data={PACKAGE_DATA} />
       <DocsTabs
         docgen={docgen}
-        componentsProps={['Picker']}
-        componentsStyles={['Picker']}
+        componentsProps={['Picker', 'PickerGroup']}
+        componentsStyles={['Picker', 'PickerGroup']}
         componentPrefix="Picker"
         stylesApiData={STYLES_API_DATA}
       >
