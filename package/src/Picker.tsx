@@ -1095,6 +1095,15 @@ export const Picker = polymorphicFactory<PickerFactory>((_props) => {
 
   // Calculate the visible items
   const halfVisible = Math.floor(visibleCount / 2);
+  // The render window covers the largest responsive count: the first paint (server-rendered too)
+  // fills every breakpoint before the count is read back from CSS.
+  const windowCount =
+    typeof visibleItems === 'object' && visibleItems !== null
+      ? Math.max(
+          visibleCount,
+          ...Object.values(visibleItems).filter((v): v is number => typeof v === 'number')
+        )
+      : visibleCount;
 
   // Shared drag start logic
   const startDrag = (point: number) => {
@@ -1483,7 +1492,7 @@ export const Picker = polymorphicFactory<PickerFactory>((_props) => {
     // Render only the window around the current position: the visible items plus two per side
     // (anything further is clipped), so the DOM stays the same size however long `data` grows.
     // With loop, virtual indices run past the ends and wrap onto the data.
-    const renderRange = halfVisible + 2;
+    const renderRange = Math.floor(windowCount / 2) + 2;
     const wraps = loop && data.length > 1;
     const first = Math.ceil(currentPosition - renderRange);
     const last = Math.floor(currentPosition + renderRange);
