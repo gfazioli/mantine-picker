@@ -589,6 +589,9 @@ export const Picker = polymorphicFactory<PickerFactory>((_props) => {
   const rawSelectedIndex = _value !== undefined ? data.indexOf(_value) : 0;
   const selectedIndex = rawSelectedIndex >= 0 ? rawSelectedIndex : 0;
   const prevValueRef = useRef<typeof _value>(_value);
+  // The value as of the latest render, for the loops and timers that snap after it changed.
+  const valueRef = useRef<typeof _value>(_value);
+  valueRef.current = _value;
 
   // Reference to the container element
   const containerRef = useRef<HTMLDivElement>(null);
@@ -752,7 +755,10 @@ export const Picker = polymorphicFactory<PickerFactory>((_props) => {
 
   // Snap to nearest item and notify via handleChange (must be before animateToPosition).
   // handleChange routes through useUncontrolled, so it both updates internal state in
-  // uncontrolled mode and forwards to consumer onChange in either mode.
+  // uncontrolled mode and forwards to consumer onChange in either mode. Only a different item
+  // is notified: a drag that falls back to the selected item is no change. The comparison is with
+  // the current value, not the last notification, so a controlled parent that kept its value
+  // still hears the next try at the same item.
   const snapAndNotify = useCallback(
     (roundedPosition: number) => {
       if (data.length === 0) {
@@ -761,7 +767,7 @@ export const Picker = polymorphicFactory<PickerFactory>((_props) => {
       const realIndex = loop
         ? wrapIndex(roundedPosition, data.length)
         : clampIndex(roundedPosition, data.length);
-      if (!disabled) {
+      if (!disabled && data[realIndex] !== valueRef.current) {
         handleChange(data[realIndex]);
       }
       prevValueRef.current = data[realIndex];

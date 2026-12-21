@@ -35,7 +35,7 @@ Pass both `value` and `onChange` to use the `Picker` in controlled mode. The sel
 
 <Demo data={demos.pickerOnChange} />
 
-By default the `Picker` is uncontrolled — omit `value`/`onChange` and optionally set `defaultValue` to choose the initial item. `onChange` is still called on every change if you provide it.
+By default the `Picker` is uncontrolled — omit `value`/`onChange` and optionally set `defaultValue` to choose the initial item. `onChange` is still called on every change if you provide it, and only on a change: a drag that falls back to the selected item does not call it. A controlled picker whose `onChange` keeps the old `value` returns to it, and the next try at the same item is reported again.
 
 ## Horizontal orientation
 
