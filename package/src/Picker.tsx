@@ -1028,9 +1028,10 @@ export const Picker = polymorphicFactory<PickerFactory>((_props) => {
         // Set the position directly without animation
         setCurrentPosition(roundedPosition);
 
-        // Update the DOM before calling onChange
+        // Update the DOM before calling onChange; items prepended in between (onLoadMore asked
+        // by this very snap) move the index with them.
         requestAnimationFrame(() => {
-          snapAndNotifyRef.current(roundedPosition);
+          snapAndNotifyRef.current(roundedPosition + readShift());
         });
       }
 
