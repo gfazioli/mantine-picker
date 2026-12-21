@@ -59,7 +59,7 @@ In controlled mode a column's `data` can follow another column's value. Here a n
 
 ## Responsive sizes
 
-`itemHeight`, `visibleItems` and `itemWidth` accept an object of values per breakpoint, like the style props of Mantine components. They are resolved by CSS media queries, so the size is right on the first paint, server-side rendering included, and resizing the window never re-renders the picker. Resize the window to see this one change:
+`itemHeight`, `visibleItems` and `itemWidth` accept an object of values per breakpoint, like the style props of Mantine components. They are resolved by CSS media queries, so the size is right on the first paint, server-side rendering included, and resizing the window re-renders the picker only when it crosses a breakpoint. Resize the window to see this one change:
 
 <Demo data={demos.responsive} />
 
@@ -156,7 +156,7 @@ The Picker component provides built-in keyboard navigation and screen reader sup
 - `aria-selected` on the active item, `aria-activedescendant` and `aria-orientation` on the listbox
 - `aria-disabled` and `aria-readonly` when applicable
 
-Use the `id`, `label`, `description`, and `keyboardHint` props to provide additional context for assistive technologies. Set `focusable={false}` to exclude the picker from the tab order.
+Use the `id`, `label`, `description`, and `keyboardHint` props to provide additional context for assistive technologies. Set `focusable={false}` to keep the picker out of the tab order and keep a press from taking focus, for example inside a dropdown that closes when its input loses focus.
 
 ## Example: Time Picker
 

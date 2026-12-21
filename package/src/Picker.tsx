@@ -267,7 +267,7 @@ export interface PickerBaseProps<T = string | number> {
 
   /**
    * Whether to include the gradient mask at the top and bottom
-   * @default true
+   * @default false
    */
   withMask?: boolean;
 
@@ -768,6 +768,8 @@ export const Picker = polymorphicFactory<PickerFactory>((_props) => {
   const snapAndNotifyRef = useRef(snapAndNotify);
   snapAndNotifyRef.current = snapAndNotify;
 
+  const jumpingRef = useRef(false);
+
   // Function to animate to a specific position
   const animateToPosition = useCallback(
     (targetPosition: number) => {
@@ -799,6 +801,9 @@ export const Picker = polymorphicFactory<PickerFactory>((_props) => {
       let startPosition = currentPositionRef.current;
       const readShift = createShiftReader(positionShiftRef);
       const distance = Math.abs(clampedTargetPosition - startPosition);
+      // A jump of more than one item runs on this animation alone: the items' CSS transition would
+      // draw them behind it, and the render window would unmount them before they came into view.
+      jumpingRef.current = distance > 1;
 
       // Adjust duration based on distance - much shorter for small distances
       const duration = Math.min(
@@ -1149,6 +1154,10 @@ export const Picker = polymorphicFactory<PickerFactory>((_props) => {
   // draw one); the container's inline user-select and onDragStart keep text and images from
   // selecting or dragging. With focusable={false} the press is cancelled so it never takes focus.
   const handleMouseDown = (e: React.MouseEvent) => {
+    // Only the primary button drags: a right click's mouseup can be swallowed by the context menu.
+    if (e.button !== 0) {
+      return;
+    }
     if (!focusable) {
       e.preventDefault();
     }
@@ -1616,7 +1625,10 @@ export const Picker = polymorphicFactory<PickerFactory>((_props) => {
             ...itemStyles.style,
             transform,
             opacity,
-            transition: isDragging || isWheeling || isMomentumScrolling ? 'none' : undefined,
+            transition:
+              isDragging || isWheeling || isMomentumScrolling || (isAnimating && jumpingRef.current)
+                ? 'none'
+                : undefined,
             filter: `blur(${blurAmount})`,
             // Add pointer-events: none when opacity is very low to prevent clicking on nearly invisible items
             // or when interaction is disabled
