@@ -4,7 +4,8 @@ import type { StylesApiData } from '../components/styles-api.types';
 export const PickerStylesApi: StylesApiData<PickerFactory> = {
   selectors: {
     root: 'Root element',
-    wrapper: 'Element that holds the highlight, mask, dividers, sections and container',
+    wrapper:
+      'Element that holds the highlight, mask, dividers and container, and the sections of a vertical picker (a horizontal one has them beside it)',
     container: 'Scrollable listbox that holds the items',
     item: 'Item element',
     mask: 'Gradient fade over the edges',

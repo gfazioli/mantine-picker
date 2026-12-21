@@ -41,7 +41,7 @@ By default the `Picker` is uncontrolled — omit `value`/`onChange` and optional
 
 Set `orientation="horizontal"` to turn the wheel into a row: drag it sideways, scroll it with a trackpad swipe or the mouse wheel, and step through it with ArrowLeft and ArrowRight. The 3D cylinder turns around the vertical axis, and the mask, the highlight and the dividers follow.
 
-`itemWidth` sets the width of each item (`60` by default): the row is `itemWidth` × `visibleItems` wide and `itemHeight` tall. `leftSection` and `rightSection` stay at the two ends of the row.
+`itemWidth` sets the width of each item (`60` by default): the row is `itemWidth` × `visibleItems` wide and `itemHeight` tall. `leftSection` and `rightSection` sit at the two ends of the row, beside the wheel: the row grows by their width, and a narrower row (`w`, `maw`) shrinks the wheel between them, never the sections.
 
 <Demo data={demos.horizontal} />
 

@@ -1728,13 +1728,16 @@ export const Picker = polymorphicFactory<PickerFactory>((_props) => {
           </div>
         )}
 
+        {/* A row lays its sections beside the wheel, outside the wrapper that clips the items, so
+            they never cover the end items; a vertical wheel draws them over its sides. */}
+        {horizontal && renderLeftSection}
         <div {...getStyles('wrapper')}>
           {withHighlight && <div {...getStyles('highlight')} />}
           {withMask && <div {...getStyles('mask')} />}
           {withDividers && <div {...getStyles('dividers')} />}
 
-          {renderLeftSection}
-          {renderRightSection}
+          {!horizontal && renderLeftSection}
+          {!horizontal && renderRightSection}
 
           <div
             ref={containerRef}
@@ -1776,6 +1779,7 @@ export const Picker = polymorphicFactory<PickerFactory>((_props) => {
             {renderItems()}
           </div>
         </div>
+        {horizontal && renderRightSection}
       </Box>
     </>
   );

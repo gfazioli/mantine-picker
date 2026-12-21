@@ -50,11 +50,14 @@
     cursor: default;
   }
 
-  /* A row: as wide as its visible items, as tall as one item. */
+  /* A row: its sections and, between them, a wheel as wide as its visible items; as tall as one
+     item. A narrower root (max-width, a width prop) shrinks the wheel, never the sections. */
   &[data-orientation='horizontal'] {
     --picker-width: calc(var(--picker-item-width, 60px) * var(--picker-visible-items, 3));
 
-    width: var(--picker-width);
+    display: flex;
+    align-items: center;
+    width: fit-content;
     max-width: 100%;
     height: var(--picker-item-height, 40px);
   }
@@ -148,13 +151,6 @@
   transform-style: preserve-3d;
   height: var(--picker-item-height, 40px);
 }
-
-/* Adjust item padding when sections are present */
-/* .root[data-with-left-section='true'] .item {
-}
-
-.root[data-with-right-section='true'] .item {
-} */
 
 .item[data-dragging='true'],
 .item[data-wheeling='true'],
@@ -257,6 +253,18 @@
 }
 
 /* Horizontal orientation: the same parts on the other axis. */
+.root[data-orientation='horizontal'] .wrapper {
+  flex: 1 1 auto;
+  width: var(--picker-width);
+  min-width: 0;
+}
+
+.root[data-orientation='horizontal'] .section {
+  position: static;
+  flex: none;
+  transform: none;
+}
+
 .root[data-orientation='horizontal'] .container {
   flex-direction: row;
   touch-action: pan-y;
