@@ -744,6 +744,51 @@ describe('Picker', () => {
       expect(onChange).not.toHaveBeenCalled();
     });
 
+    // Without animate, a controlled value set while the wheel moves is shown at once, and the
+    // motion stops there: it does not go on to its own item and report it.
+    it.each(['a key step', 'a glide'])(
+      'stops %s for a controlled value with animate off',
+      (motion) => {
+        const onChange = jest.fn();
+        const data = Array.from({ length: 60 }, (_, i) => i);
+        let setValue: (value: number) => void = () => {};
+        function Controlled() {
+          const [value, set] = React.useState(10);
+          setValue = set;
+          return (
+            <Picker
+              data={data}
+              loop={false}
+              animate={false}
+              value={value}
+              onChange={(next) => {
+                onChange(next);
+                set(next as number);
+              }}
+            />
+          );
+        }
+        const { container } = render(<Controlled />);
+        const listbox = container.querySelector<HTMLElement>('[role="listbox"]')!;
+        if (motion === 'a key step') {
+          fireEvent.keyDown(listbox, { key: 'ArrowDown' });
+        } else {
+          fireEvent.mouseDown(listbox, { clientY: 300 });
+          for (let step = 1; step <= 4; step++) {
+            wait(16);
+            fireEvent.mouseMove(window, { clientY: 300 - step * 60 });
+          }
+          fireEvent.mouseUp(window, { clientY: 60 });
+        }
+        wait(32);
+        act(() => setValue(5));
+        settle();
+        settle();
+        expect(selected(listbox)).toBe('5');
+        expect(onChange).not.toHaveBeenCalled();
+      }
+    );
+
     // jsdom lays nothing out: the listbox gets a browser's box, 3 items of 40 px, centre at 60.
     const mount = (props: Partial<PickerProps> = {}) => {
       const onChange = jest.fn();

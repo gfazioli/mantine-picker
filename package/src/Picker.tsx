@@ -956,11 +956,25 @@ export const Picker = polymorphicFactory<PickerFactory>((_props) => {
         const targetPosition = findBestPathToValue(selectedIndex);
         animateToPosition(targetPosition);
       } else {
+        // Shown at once: a step or a glide under way stops here, or it would go on to its own
+        // item and report it.
+        stopAnimation();
+        stopMomentum();
+        currentPositionRef.current = selectedIndex;
         setCurrentPosition(selectedIndex);
       }
       prevValueRef.current = _value;
     }
-  }, [_value, selectedIndex, animate, findBestPathToValue, animateToPosition, notifications]);
+  }, [
+    _value,
+    selectedIndex,
+    animate,
+    findBestPathToValue,
+    animateToPosition,
+    stopAnimation,
+    stopMomentum,
+    notifications,
+  ]);
 
   // Handle loop property changes
   // Reads currentPositionRef.current to avoid stale closure and to keep this effect
