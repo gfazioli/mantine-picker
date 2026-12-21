@@ -339,6 +339,40 @@ describe('Picker', () => {
       rerender(<Picker data={sampleData} value="Elderberry" loop={false} animate={false} />);
       expect(container).toHaveTextContent('Elderberry');
     });
+
+    it('follows a first controlled value set during the first wheel step', () => {
+      jest.useFakeTimers();
+      const frame = () =>
+        act(() => {
+          jest.advanceTimersByTime(16);
+        });
+      const onChange = jest.fn();
+      function Harness() {
+        const [value, setValue] = React.useState<string | undefined>(undefined);
+        return (
+          <>
+            <Picker data={['A', 'B', 'C', 'D', 'E']} value={value} onChange={onChange} />
+            <button type="button" onClick={() => setValue('D')}>
+              set
+            </button>
+          </>
+        );
+      }
+      try {
+        const { container, getByRole } = render(<Harness />);
+        const listbox = container.querySelector<HTMLElement>('[role="listbox"]')!;
+        fireEvent.wheel(listbox, { deltaY: 500 });
+        frame();
+        fireEvent.click(getByRole('button', { name: 'set' }));
+        for (let i = 0; i < 120; i++) {
+          frame();
+        }
+        expect(listbox.querySelector('[data-selected]')).toHaveTextContent('D');
+        expect(onChange).not.toHaveBeenLastCalledWith('B');
+      } finally {
+        jest.useRealTimers();
+      }
+    });
   });
 
   describe('Styles API on every selector (#22)', () => {
