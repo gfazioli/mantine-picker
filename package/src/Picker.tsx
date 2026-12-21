@@ -1346,6 +1346,10 @@ export const Picker = polymorphicFactory<PickerFactory>((_props) => {
     e.preventDefault();
   };
 
+  // Fewer than two items have nothing to turn: a picker still loading its data, or left with one
+  // item, takes no press as a drag and leaves every swipe to the page.
+  const draggable = !disabled && !readOnly && data.length > 1;
+
   // Handle touch start event
   const handleTouchStart = (e: React.TouchEvent) => {
     startDrag(axisPoint(e.touches[0], horizontal));
@@ -1918,7 +1922,7 @@ export const Picker = polymorphicFactory<PickerFactory>((_props) => {
               style: {
                 cursor: disabled
                   ? 'not-allowed'
-                  : readOnly
+                  : readOnly || !draggable
                     ? 'default'
                     : isDragging
                       ? 'grabbing'
@@ -1927,14 +1931,14 @@ export const Picker = polymorphicFactory<PickerFactory>((_props) => {
                 transformStyle: enable3D ? 'preserve-3d' : undefined,
                 // A swipe along the wheel turns the wheel alone, as on iOS; across it, the page pans.
                 // A picker that cannot move leaves every swipe to the page.
-                touchAction: disabled || readOnly ? undefined : horizontal ? 'pan-y' : 'pan-x',
+                touchAction: draggable ? (horizontal ? 'pan-y' : 'pan-x') : undefined,
                 userSelect: 'none',
                 WebkitUserSelect: 'none',
               },
             })}
-            onMouseDown={disabled || readOnly ? undefined : handleMouseDown}
+            onMouseDown={draggable ? handleMouseDown : undefined}
             onDragStart={preventNativeDrag}
-            onTouchStart={disabled || readOnly ? undefined : handleTouchStart}
+            onTouchStart={draggable ? handleTouchStart : undefined}
             onKeyDown={disabled || readOnly ? undefined : handleKeyDown}
             onFocus={handleFocus}
             onBlur={handleBlur}
