@@ -1166,6 +1166,27 @@ describe('Picker', () => {
       expect(onChange).toHaveBeenLastCalledWith(59);
     });
 
+    // A key that is not navigation (Shift, Tab, a letter, Cmd) leaves a glide alone: it lands on
+    // an item and reports it.
+    it.each(['Shift', 'Tab', 'a', 'Meta'])('leaves a glide alone on %s', (key) => {
+      const { onChange, listbox } = mount({
+        id: 'g',
+        data: numbers,
+        defaultValue: 10,
+        loop: false,
+      });
+      flick(listbox);
+      wait(48);
+      expect(listbox.hasAttribute('data-momentum')).toBe(true);
+      fireEvent.keyDown(listbox, { key });
+      settle();
+      settle();
+      const landed = centred(listbox);
+      expect(landed).toBeGreaterThan(20);
+      expect(selected(listbox)).toBe(String(landed));
+      expect(onChange.mock.calls).toEqual([[landed]]);
+    });
+
     it('takes a tap after a glide has come to rest as a tap at rest', () => {
       const { onChange, listbox } = mount({ id: 'g', data: numbers, loop: false });
       flick(listbox);
