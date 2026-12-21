@@ -17,7 +17,7 @@ import {
   type TextProps,
 } from '@mantine/core';
 import { useIsomorphicEffect, useMergedRef, useUncontrolled } from '@mantine/hooks';
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useReducer, useRef, useState } from 'react';
 import { PickerGroup } from './PickerGroup';
 import { usePickerGroupContext } from './PickerGroup.context';
 import { PickerMediaVariables } from './PickerMediaVariables';
@@ -27,6 +27,18 @@ import classes from './Picker.module.css';
 // Index arithmetic shared by the wheel: wrap into [0, length) in loop mode, clamp to it otherwise.
 const wrapIndex = (index: number, length: number) => ((index % length) + length) % length;
 const clampIndex = (index: number, length: number) => Math.max(0, Math.min(length - 1, index));
+const resolveIndex = (index: number, length: number, wraps: boolean) =>
+  wraps ? wrapIndex(index, length) : clampIndex(index, length);
+
+// Cancel the frame a loop has requested, if any: true when there was one.
+const cancelFrame = (ref: React.MutableRefObject<number | null>) => {
+  if (ref.current === null) {
+    return false;
+  }
+  cancelAnimationFrame(ref.current);
+  ref.current = null;
+  return true;
+};
 
 // Momentum runs on time: its velocity is in items per 60 Hz frame, as the drag measures it.
 const FRAME_MS = 1000 / 60;
@@ -586,7 +598,7 @@ export const Picker = polymorphicFactory<PickerFactory>((_props) => {
   // `value`, and reports each change to the group as well as to its own onChange.
   const groupName = group && name !== undefined ? name : undefined;
   const groupValue = groupName !== undefined ? group?.value[groupName] : undefined;
-  const [_value, handleChange] = useUncontrolled<any>({
+  const [_value, handleChange, controlled] = useUncontrolled<any>({
     value: value !== undefined ? value : groupValue,
     defaultValue,
     finalValue: undefined,
@@ -605,7 +617,7 @@ export const Picker = polymorphicFactory<PickerFactory>((_props) => {
   const selectedIndex = rawSelectedIndex >= 0 ? rawSelectedIndex : 0;
   // The wheel wraps only with loop and more than one item: a single item has no ring to turn, and
   // every gesture, key and snap clamps to it as without loop.
-  const wraps = loop && data.length > 1;
+  const wraps = !!loop && data.length > 1;
   const prevValueRef = useRef<typeof _value>(_value);
   // The value as of the latest render, for the loops and timers that snap after it changed.
   const valueRef = useRef<typeof _value>(_value);
@@ -654,9 +666,7 @@ export const Picker = polymorphicFactory<PickerFactory>((_props) => {
   // before the user has touched them all. With no value yet, that is the item at the centre of
   // the wheel: index 0 stops being it once onLoadMore prepends items. centredIndex is also the
   // listbox's aria-activedescendant (items carry data ids).
-  const centredIndex = wraps
-    ? wrapIndex(Math.round(currentPosition), data.length)
-    : clampIndex(Math.round(currentPosition), data.length);
+  const centredIndex = resolveIndex(Math.round(currentPosition), data.length, wraps);
   const shownItem = _value !== undefined ? data[selectedIndex] : data[centredIndex];
   const registerPicker = group?.registerPicker;
   const unregisterPicker = group?.unregisterPicker;
@@ -685,17 +695,13 @@ export const Picker = polymorphicFactory<PickerFactory>((_props) => {
 
   // Stop a running animation, or a glide, where it is.
   const stopAnimation = useCallback(() => {
-    if (animationRef.current !== null) {
-      cancelAnimationFrame(animationRef.current);
-      animationRef.current = null;
+    if (cancelFrame(animationRef)) {
       animationTargetRef.current = null;
       setIsAnimating(false);
     }
   }, []);
   const stopMomentum = useCallback(() => {
-    if (momentumAnimationRef.current !== null) {
-      cancelAnimationFrame(momentumAnimationRef.current);
-      momentumAnimationRef.current = null;
+    if (cancelFrame(momentumAnimationRef)) {
       setIsMomentumScrolling(false);
     }
   }, []);
@@ -797,24 +803,24 @@ export const Picker = polymorphicFactory<PickerFactory>((_props) => {
   // is notified: a drag that falls back to the selected item is no change. The comparison is with
   // the current value, not the last notification, so a controlled parent that kept its value
   // still hears the next try at the same item.
-  // Each notification renders once more, so the value effect checks that the value followed: a
-  // controlled parent that kept its value gets the wheel back on it.
-  const [notifications, setNotifications] = useState(0);
+  // A controlled notification renders once more, so a parent that kept its value gets the wheel
+  // back on it through the value effect.
+  const [notifications, bumpNotifications] = useReducer((count: number) => count + 1, 0);
   const snapAndNotify = useCallback(
     (roundedPosition: number) => {
       if (data.length === 0) {
         return;
       }
-      const realIndex = wraps
-        ? wrapIndex(roundedPosition, data.length)
-        : clampIndex(roundedPosition, data.length);
+      const realIndex = resolveIndex(roundedPosition, data.length, wraps);
       if (!disabled && data[realIndex] !== valueRef.current) {
         handleChange(data[realIndex]);
-        setNotifications((count) => count + 1);
+        if (controlled) {
+          bumpNotifications();
+        }
       }
       prevValueRef.current = data[realIndex];
     },
-    [disabled, wraps, data, handleChange]
+    [disabled, wraps, data, handleChange, controlled]
   );
   const snapAndNotifyRef = useRef(snapAndNotify);
   snapAndNotifyRef.current = snapAndNotify;
@@ -825,11 +831,10 @@ export const Picker = polymorphicFactory<PickerFactory>((_props) => {
   // from where it is to the new target, and only the last target is snapped and notified.
   const animateToPosition = useCallback(
     (targetPosition: number) => {
-      // If loop is false, clamp the target position to valid range
-      let clampedTargetPosition = targetPosition;
-      if (!wraps) {
-        clampedTargetPosition = clampIndex(targetPosition, data.length);
-      }
+      // Without wrap, the target stays on an item of the current data, which can shrink mid-flight.
+      const keepInside = (position: number) =>
+        wraps ? position : clampIndex(position, dataLengthRef.current);
+      let clampedTargetPosition = keepInside(targetPosition);
 
       const running = animationRef.current !== null;
       if (
@@ -840,12 +845,7 @@ export const Picker = polymorphicFactory<PickerFactory>((_props) => {
         return;
       }
 
-      // Cancel any ongoing animation
-      if (running) {
-        cancelAnimationFrame(animationRef.current!);
-      }
-
-      // Cancel any momentum scrolling
+      cancelFrame(animationRef);
       stopMomentum();
 
       // Set animation state
@@ -876,10 +876,7 @@ export const Picker = polymorphicFactory<PickerFactory>((_props) => {
           clampedTargetPosition += shift;
         }
 
-        // Data that shrank since the start moves a target past its end back onto the last item.
-        if (!wraps) {
-          clampedTargetPosition = clampIndex(clampedTargetPosition, dataLengthRef.current);
-        }
+        clampedTargetPosition = keepInside(clampedTargetPosition);
         animationTargetRef.current = clampedTargetPosition;
 
         // A frame's time can precede the request that started the animation.
@@ -920,7 +917,7 @@ export const Picker = polymorphicFactory<PickerFactory>((_props) => {
       // Start animation
       animationRef.current = requestAnimationFrame(animate);
     },
-    [wraps, data.length, animationDuration, stopMomentum]
+    [wraps, animationDuration, stopMomentum]
   );
 
   // Handle external value changes (controlled) or initial defaultValue (uncontrolled)
@@ -1016,7 +1013,7 @@ export const Picker = polymorphicFactory<PickerFactory>((_props) => {
     if (moving || _value !== prevValueRef.current) {
       return;
     }
-    const valueIndex = _value === undefined ? -1 : data.indexOf(_value);
+    const valueIndex = _value === undefined ? -1 : rawSelectedIndex;
     let centred = Math.round(currentPositionRef.current);
     if (wraps) {
       if (valueIndex !== -1) {
@@ -1095,7 +1092,7 @@ export const Picker = polymorphicFactory<PickerFactory>((_props) => {
       // Update position based on velocity
       let newPos = currentPos + step;
 
-      // If loop is false, clamp the position and apply bounce effect
+      // Without wrap, clamp the position and apply bounce effect
       if (!wraps) {
         const minPos = 0;
         const maxPos = dataLengthRef.current - 1;
@@ -1146,7 +1143,7 @@ export const Picker = polymorphicFactory<PickerFactory>((_props) => {
         // Find the nearest item
         let roundedPosition = Math.round(currentPos);
 
-        // If loop is false, clamp the position
+        // Without wrap, clamp the position
         if (!wraps) {
           roundedPosition = clampIndex(roundedPosition, dataLengthRef.current);
         }
@@ -1172,12 +1169,8 @@ export const Picker = polymorphicFactory<PickerFactory>((_props) => {
   // Clean up animation on unmount
   useEffect(() => {
     return () => {
-      if (animationRef.current !== null) {
-        cancelAnimationFrame(animationRef.current);
-      }
-      if (momentumAnimationRef.current !== null) {
-        cancelAnimationFrame(momentumAnimationRef.current);
-      }
+      cancelFrame(animationRef);
+      cancelFrame(momentumAnimationRef);
       if (wheelTimeoutRef.current) {
         clearTimeout(wheelTimeoutRef.current);
       }
@@ -1310,7 +1303,6 @@ export const Picker = polymorphicFactory<PickerFactory>((_props) => {
 
   // Handle touch start event
   const handleTouchStart = (e: React.TouchEvent) => {
-    lastTouchRef.current = performance.now();
     startDrag(axisPoint(e.touches[0], horizontal));
   };
 
@@ -1385,7 +1377,7 @@ export const Picker = polymorphicFactory<PickerFactory>((_props) => {
       velocityRef.current = 0;
       const target = Math.round(press.position + itemsFromCentre(press.point));
       if (!press.caught && target !== Math.round(press.position)) {
-        animateToPosition(wraps ? target : clampIndex(target, data.length));
+        animateToPosition(target);
         return;
       }
     }
@@ -1490,7 +1482,6 @@ export const Picker = polymorphicFactory<PickerFactory>((_props) => {
         return;
       }
 
-      // A glide stops where it is
       stopMomentum();
 
       setIsWheeling(true);
@@ -1590,7 +1581,6 @@ export const Picker = polymorphicFactory<PickerFactory>((_props) => {
         return;
       }
 
-      // Cancel any momentum scrolling
       stopMomentum();
 
       // Steps go on from where a running animation is going, so quick presses add up; a wheel
@@ -1598,7 +1588,7 @@ export const Picker = polymorphicFactory<PickerFactory>((_props) => {
       const from = Math.round(animationTargetRef.current ?? currentPositionRef.current);
       const stepTo = (step: number) => {
         e.preventDefault();
-        animateToPosition(wraps ? from + step : clampIndex(from + step, data.length));
+        animateToPosition(from + step);
       };
 
       // One item back or forward: the arrows of the scroll axis; five with PageUp and PageDown.
@@ -1730,10 +1720,8 @@ export const Picker = polymorphicFactory<PickerFactory>((_props) => {
       let transform;
       if (enable3D) {
         // Let's increase the intensity of the 3D effect to make it more visible.
-        const zTranslation = enable3D ? Math.abs(relativePos) * -ITEM_DEPTH_PX : 0;
-        const rotationAngle = enable3D
-          ? -(relativePos * (maxRotation || 45)) / (cylinderRadius || 4)
-          : 0;
+        const zTranslation = Math.abs(relativePos) * -ITEM_DEPTH_PX;
+        const rotationAngle = -(relativePos * (maxRotation || 45)) / (cylinderRadius || 4);
 
         // Vertical: a cylinder around the X axis. Horizontal: around the Y axis, where a
         // positive angle turns the right edge away, so the sign flips.
@@ -1794,18 +1782,22 @@ export const Picker = polymorphicFactory<PickerFactory>((_props) => {
     return items;
   };
 
-  // Render the sections
-  const renderLeftSection = leftSection && (
-    <div {...getStyles('section', { style: { width: leftSectionWidth } })} data-position="left">
-      {leftSection}
-    </div>
-  );
-
-  const renderRightSection = rightSection && (
-    <div {...getStyles('section', { style: { width: rightSectionWidth } })} data-position="right">
-      {rightSection}
-    </div>
-  );
+  // The sections. A row lays them beside the wheel, outside the wrapper that clips the items, so
+  // they never cover the end items; a vertical wheel draws them over its sides, in the wrapper.
+  const sections = {
+    left: leftSection && (
+      <div {...getStyles('section', { style: { width: leftSectionWidth } })} data-position="left">
+        {leftSection}
+      </div>
+    ),
+    right: rightSection && (
+      <div {...getStyles('section', { style: { width: rightSectionWidth } })} data-position="right">
+        {rightSection}
+      </div>
+    ),
+  };
+  const besideWheel = horizontal ? sections : undefined;
+  const overWheel = horizontal ? undefined : sections;
 
   return (
     <>
@@ -1860,16 +1852,14 @@ export const Picker = polymorphicFactory<PickerFactory>((_props) => {
           </div>
         )}
 
-        {/* A row lays its sections beside the wheel, outside the wrapper that clips the items, so
-            they never cover the end items; a vertical wheel draws them over its sides. */}
-        {horizontal && renderLeftSection}
+        {besideWheel?.left}
         <div {...getStyles('wrapper')}>
           {withHighlight && <div {...getStyles('highlight')} />}
           {withMask && <div {...getStyles('mask')} />}
           {withDividers && <div {...getStyles('dividers')} />}
 
-          {!horizontal && renderLeftSection}
-          {!horizontal && renderRightSection}
+          {overWheel?.left}
+          {overWheel?.right}
 
           <div
             ref={containerRef}
@@ -1914,7 +1904,7 @@ export const Picker = polymorphicFactory<PickerFactory>((_props) => {
             {renderItems()}
           </div>
         </div>
-        {horizontal && renderRightSection}
+        {besideWheel?.right}
       </Box>
     </>
   );
