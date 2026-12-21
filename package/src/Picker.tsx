@@ -1752,6 +1752,9 @@ export const Picker = polymorphicFactory<PickerFactory>((_props) => {
                       : 'grab',
                 perspective: enable3D ? `${perspective}px` : undefined,
                 transformStyle: enable3D ? 'preserve-3d' : undefined,
+                // A swipe along the wheel turns the wheel alone, as on iOS; across it, the page pans.
+                // A picker that cannot move leaves every swipe to the page.
+                touchAction: disabled || readOnly ? undefined : horizontal ? 'pan-y' : 'pan-x',
                 userSelect: 'none',
                 WebkitUserSelect: 'none',
               },

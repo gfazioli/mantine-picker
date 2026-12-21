@@ -267,7 +267,6 @@
 
 .root[data-orientation='horizontal'] .container {
   flex-direction: row;
-  touch-action: pan-y;
 }
 
 .root[data-orientation='horizontal'] .item {

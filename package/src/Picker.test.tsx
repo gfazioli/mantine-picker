@@ -410,6 +410,19 @@ describe('Picker', () => {
       expect(listbox.style.userSelect).toBe('none');
     });
 
+    it('keeps a swipe along the wheel for the wheel, the page pans across it (#76)', () => {
+      const touchAction = (props: Partial<React.ComponentProps<typeof Picker>>) =>
+        render(<Picker data={sampleData} {...props} />).container.querySelector<HTMLElement>(
+          '[role="listbox"]'
+        )!.style.touchAction;
+      expect(touchAction({})).toBe('pan-x');
+      expect(touchAction({ unstyled: true })).toBe('pan-x');
+      expect(touchAction({ orientation: 'horizontal' })).toBe('pan-y');
+      // A picker that cannot move leaves every swipe to the page.
+      expect(touchAction({ disabled: true })).toBe('');
+      expect(touchAction({ readOnly: true, orientation: 'horizontal' })).toBe('');
+    });
+
     it('drags only with the primary button', () => {
       const { container } = render(<Picker data={sampleData} />);
       const listbox = container.querySelector<HTMLElement>('[role="listbox"]')!;
