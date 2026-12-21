@@ -543,10 +543,21 @@ describe('Picker', () => {
       jest.useRealTimers();
     });
 
-    // A 240 px upward drag in four 60 px steps, one per frame, then release: where does it land?
-    const flick = (strict: boolean) => {
+    // A 240 px upward drag in four 60 px steps, one per frame, then release (after a pause, if
+    // any): where does it land, and how long after the release does the wheel come to rest?
+    const flick = (strict: boolean, pause = 0) => {
       const onChange = jest.fn();
-      const picker = <Picker data={data} loop={false} onChange={onChange} />;
+      let restedAt = 0;
+      const picker = (
+        <Picker
+          data={data}
+          loop={false}
+          onChange={onChange}
+          onScrollEnd={() => {
+            restedAt = performance.now();
+          }}
+        />
+      );
       const { container, unmount } = render(
         strict ? <React.StrictMode>{picker}</React.StrictMode> : picker
       );
@@ -556,6 +567,10 @@ describe('Picker', () => {
         frame();
         fireEvent.mouseMove(window, { clientY: 300 - step * 60 });
       }
+      act(() => {
+        jest.advanceTimersByTime(pause);
+      });
+      const releasedAt = performance.now();
       fireEvent.mouseUp(window);
       for (let f = 0; f < 300; f++) {
         frame();
@@ -563,8 +578,37 @@ describe('Picker', () => {
       const landed = Number(listbox.querySelector('[data-selected]')?.textContent);
       const calls = onChange.mock.calls.map(([value]) => value);
       unmount();
-      return { landed, calls };
+      return { landed, calls, glide: restedAt - releasedAt };
     };
+
+    // Animation frames every `ms` milliseconds instead of the fake timers' 16.
+    const atFrameInterval = <T,>(ms: number, run: () => T): T => {
+      const { requestAnimationFrame, cancelAnimationFrame } = window;
+      window.requestAnimationFrame = (callback) =>
+        window.setTimeout(() => callback(performance.now()), ms) as unknown as number;
+      window.cancelAnimationFrame = (handle) => window.clearTimeout(handle);
+      try {
+        return run();
+      } finally {
+        Object.assign(window, { requestAnimationFrame, cancelAnimationFrame });
+      }
+    };
+
+    it('leaves no momentum when the pointer stopped before the release (#77)', () => {
+      // 240 px is six items: the wheel stays on the item under the pointer.
+      expect(flick(false, 500)).toMatchObject({ landed: 6, calls: [6] });
+    });
+
+    // Frames every 8, 16 and 33 ms: about 120, 60 and 30 Hz.
+    it('glides as far and as long at any frame rate (#77)', () => {
+      const [fast, normal, slow] = [8, 16, 33].map((ms) => atFrameInterval(ms, () => flick(false)));
+      expect(normal.landed).toBeGreaterThan(20);
+      for (const run of [fast, slow]) {
+        expect(Math.abs(run.landed - normal.landed)).toBeLessThanOrEqual(1);
+        // Within a tenth of the glide: the frame the wheel stops on is a frame of its own rate.
+        expect(Math.abs(run.glide - normal.glide)).toBeLessThanOrEqual(normal.glide / 10);
+      }
+    });
 
     it('glides on under React.StrictMode as without it (#72)', () => {
       const plain = flick(false);
@@ -1316,13 +1360,15 @@ describe('Picker', () => {
       const { container } = render(<Years />);
       const listbox = container.querySelector<HTMLElement>('[role="listbox"]')!;
       // A quick downward flick whose momentum ends by bouncing on the start edge: that last
-      // frame is the one that asks for more, between the snap and its deferred onChange.
+      // frame is the one that asks for more, between the snap and its deferred onChange. A glide
+      // whose frame lands just inside the edge asks for more mid-flight and glides on into the
+      // new items instead, so the flick is strong enough to jump the edge in one frame.
       fireEvent.mouseDown(listbox, { clientY: 100 });
       for (let step = 1; step <= 4; step++) {
         act(() => {
           jest.advanceTimersByTime(16);
         });
-        fireEvent.mouseMove(window, { clientY: 100 + step * 40 });
+        fireEvent.mouseMove(window, { clientY: 100 + step * 70 });
       }
       fireEvent.mouseUp(window);
       // Frame by frame, so React commits between animation frames as in a browser.
