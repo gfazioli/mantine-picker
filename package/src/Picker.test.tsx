@@ -657,6 +657,36 @@ describe('Picker', () => {
       expect(selected(listboxes(container)[0])).toBe('11');
     });
 
+    it('reports the item a column without a value shows after onLoadMore prepends', () => {
+      const onChange = jest.fn();
+      const years = (from: number, to: number) =>
+        Array.from({ length: to - from + 1 }, (_, i) => from + i);
+      function Group() {
+        const [data, setData] = React.useState(years(2016, 2036));
+        return (
+          <Picker.Group loop={false} onChange={onChange}>
+            <Picker
+              name="year"
+              data={data}
+              onLoadMore={(direction) => {
+                if (direction === 'start') {
+                  setData((current) => [...years(current[0] - 20, current[0] - 1), ...current]);
+                }
+              }}
+            />
+            <Picker name="minutes" data={minutes} />
+          </Picker.Group>
+        );
+      }
+      const { container } = render(<Group />);
+      const [yearBox, minutesBox] = listboxes(container);
+      // The column starts on 2016, asks for more and keeps 2016 at the centre.
+      expect(selected(yearBox)).toBe('2016');
+      press(minutesBox, 'ArrowDown');
+      expect(onChange).toHaveBeenLastCalledWith({ year: 2016, minutes: '15' });
+      expect(selected(yearBox)).toBe('2016');
+    });
+
     it("reports a column's own value, not the group's, in onChange", () => {
       const onChange = jest.fn();
       const { container } = render(
