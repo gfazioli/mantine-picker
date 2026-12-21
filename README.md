@@ -29,9 +29,12 @@ It requires **Mantine 9.x** and **React 19**.
 
 ## Features
 
-- 🎡 **iOS-style wheel picker**: Smooth drag, wheel, click, and keyboard navigation
+- 🎡 **iOS-style wheel picker**: Smooth drag, wheel, click, and keyboard navigation, vertical or horizontal (`orientation`)
 - 🎲 **3D rotation effect**: Configurable `perspective`, `maxRotation`, `cylinderRadius`, `rotateY`
+- 🧩 **Picker.Group**: Multi-column pickers (time, date, linked lists) with one value object, shared props and a separator
+- 📱 **Responsive sizes**: `itemHeight`, `itemWidth` and `visibleItems` per breakpoint, resolved in CSS
 - 🔄 **Loop mode**: Infinite circular scrolling through items
+- ♾️ **Load more**: `onLoadMore` grows long or unbounded lists at either edge; only the visible window is rendered
 - 🎯 **Momentum scrolling**: Inertia-based deceleration after drag release
 - 🎨 **Custom item rendering**: `renderItem` for color swatches, badges, icons, or any React content
 - 📐 **Left/Right sections**: Fixed content beside the picker (icons, labels)
@@ -39,7 +42,7 @@ It requires **Mantine 9.x** and **React 19**.
 - 🎭 **Visual effects**: Configurable blur, opacity, scale gradients for non-selected items
 - 🖌 **Mask, highlight, dividers**: Toggle gradient mask, selection highlight, and divider lines
 - ♿ **Accessible**: `aria-label`, keyboard navigation, `focusable` prop, screen reader support
-- 🎨 **Styles API**: Full Mantine Styles API support with 6 selectors
+- 🎨 **Styles API**: `classNames` and `styles` on every part: 8 selectors, plus `Picker.Group`'s own
 - 📦 **TypeScript**: Full type safety with generic `Picker<T>` support
 
 > [!note]

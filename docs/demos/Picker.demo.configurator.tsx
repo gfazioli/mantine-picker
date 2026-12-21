@@ -69,6 +69,16 @@ export const configurator: MantineDemo = {
   code,
   controls: [
     {
+      prop: 'orientation',
+      type: 'segmented',
+      initialValue: 'vertical',
+      libraryValue: 'vertical',
+      data: [
+        { value: 'vertical', label: 'vertical' },
+        { value: 'horizontal', label: 'horizontal' },
+      ],
+    },
+    {
       prop: 'loop',
       type: 'boolean',
       initialValue: false,
@@ -179,6 +189,15 @@ export const configurator: MantineDemo = {
       step: 10,
       min: 10,
       max: 60,
+    },
+    {
+      prop: 'itemWidth',
+      type: 'number',
+      initialValue: 60,
+      libraryValue: 60,
+      step: 10,
+      min: 30,
+      max: 120,
     },
     {
       prop: 'perspective',
