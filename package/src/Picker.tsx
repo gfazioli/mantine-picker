@@ -6,14 +6,18 @@ import {
   polymorphicFactory,
   Text,
   useProps,
+  useRandomClassName,
   useStyles,
   type BoxProps,
   type PolymorphicFactory,
+  type StyleProp,
   type StylesApiProps,
   type TextProps,
 } from '@mantine/core';
 import { useMergedRef, useUncontrolled } from '@mantine/hooks';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { PickerMediaVariables } from './PickerMediaVariables';
+import { useResolvedSize } from './use-resolved-size';
 import classes from './Picker.module.css';
 
 export type PickerStylesNames =
@@ -30,6 +34,7 @@ export type PickerCssVariables = {
   root:
     | '--picker-height'
     | '--picker-item-height'
+    | '--picker-visible-items'
     | '--picker-animation-duration'
     | '--picker-animation-easing'
     | '--picker-perspective'
@@ -104,16 +109,18 @@ export interface PickerBaseProps<T = string | number> {
   loop?: boolean;
 
   /**
-   * Height of each item in pixels
+   * Height of each item in pixels, or an object of values per breakpoint,
+   * e.g. `{ base: 32, md: 40 }`, resolved in CSS
    * @default 40
    */
-  itemHeight?: number;
+  itemHeight?: StyleProp<number>;
 
   /**
-   * Number of visible items
+   * Number of visible items, or an object of values per breakpoint,
+   * e.g. `{ base: 3, md: 5 }`, resolved in CSS
    * @default 3
    */
-  visibleItems?: number;
+  visibleItems?: StyleProp<number>;
 
   /**
    * Custom render function for items
@@ -347,24 +354,16 @@ const defaultProps: Partial<PickerProps> = {
 const varsResolver = createVarsResolver<PickerFactory>(
   (
     _,
-    {
-      itemHeight,
-      animationDuration,
-      visibleItems,
-      easingFunction,
-      perspective,
-      maskHeight,
-      maskIntensity,
-      rotateY,
-      enable3D,
-    }
+    { animationDuration, easingFunction, perspective, maskHeight, maskIntensity, rotateY, enable3D }
   ) => {
-    // Calculate the exact height based on the number of visible items
-    const pickerHeight = (itemHeight || 40) * (visibleItems || 5);
+    // --picker-item-height and --picker-visible-items come from PickerMediaVariables (they can be
+    // responsive, and an inline style would beat its media queries); --picker-height is their
+    // product, computed in Picker.module.css.
     return {
       root: {
-        '--picker-height': `${pickerHeight}px`,
-        '--picker-item-height': `${itemHeight || 40}px`,
+        '--picker-height': undefined,
+        '--picker-item-height': undefined,
+        '--picker-visible-items': undefined,
         '--picker-animation-duration': `${animationDuration || 300}ms`,
         '--picker-animation-easing': easingFunction || 'ease-out',
         '--picker-perspective': `${perspective || 300}px`,
@@ -505,6 +504,11 @@ export const Picker = polymorphicFactory<PickerFactory>((_props) => {
   const rootRef = useRef<HTMLDivElement>(null);
   const mergedRootRef = useMergedRef(ref as React.Ref<HTMLDivElement>, rootRef);
 
+  // The sizes as numbers for the JS that needs them; a responsive prop is read back from CSS.
+  const responsiveClassName = useRandomClassName();
+  const itemHeightPx = useResolvedSize(rootRef, itemHeight, '--picker-item-height', 40);
+  const visibleCount = useResolvedSize(rootRef, visibleItems, '--picker-visible-items', 3);
+
   // State for tracking drag
   const [isDragging, setIsDragging] = useState(false);
   const lastYRef = useRef(0);
@@ -589,7 +593,7 @@ export const Picker = polymorphicFactory<PickerFactory>((_props) => {
       const currentDataIndex = ((currentRoundedPos % data.length) + data.length) % data.length;
 
       // Special handling for small arrays with loop enabled
-      if (data.length <= (visibleItems || 5)) {
+      if (data.length <= visibleCount) {
         let directPath = targetIndex - currentDataIndex;
         if (directPath > data.length / 2) {
           directPath -= data.length;
@@ -618,7 +622,7 @@ export const Picker = polymorphicFactory<PickerFactory>((_props) => {
       }
       return currentRoundedPos - directPath;
     },
-    [loop, data.length, visibleItems]
+    [loop, data.length, visibleCount]
   );
 
   // Snap to nearest item and notify via handleChange (must be before animateToPosition).
@@ -906,7 +910,7 @@ export const Picker = polymorphicFactory<PickerFactory>((_props) => {
   }, [preventPageScroll]);
 
   // Calculate the visible items
-  const halfVisible = Math.floor((visibleItems || 5) / 2);
+  const halfVisible = Math.floor(visibleCount / 2);
 
   // Shared drag start logic
   const startDrag = (clientY: number) => {
@@ -968,7 +972,7 @@ export const Picker = polymorphicFactory<PickerFactory>((_props) => {
       const deltaY = clientY - lastYRef.current;
       const timeDelta = currentTime - lastMoveTime.current;
 
-      const itemOffsetRatio = deltaY / (itemHeight || 40);
+      const itemOffsetRatio = deltaY / itemHeightPx;
 
       setCurrentPosition((prev) => {
         let newPosition = prev - itemOffsetRatio;
@@ -987,7 +991,7 @@ export const Picker = polymorphicFactory<PickerFactory>((_props) => {
 
       lastYRef.current = clientY;
     },
-    [isDragging, disabled, readOnly, itemHeight, clampPosition]
+    [isDragging, disabled, readOnly, itemHeightPx, clampPosition]
   );
 
   // Shared drag end logic (fix #3: eliminates mouse/touch duplication)
@@ -1104,7 +1108,7 @@ export const Picker = polymorphicFactory<PickerFactory>((_props) => {
 
       // Update position directly for smooth scrolling
       setCurrentPosition((prev) => {
-        let newPosition = prev + (delta / (itemHeight || 40)) * 0.08;
+        let newPosition = prev + (delta / itemHeightPx) * 0.08;
 
         if (!loop) {
           if (newPosition < 0) {
@@ -1142,7 +1146,7 @@ export const Picker = polymorphicFactory<PickerFactory>((_props) => {
       isAnimating,
       disabled,
       readOnly,
-      itemHeight,
+      itemHeightPx,
       wheelSensitivity,
       isMomentumScrolling,
       isWindows,
@@ -1292,7 +1296,7 @@ export const Picker = polymorphicFactory<PickerFactory>((_props) => {
       return Array.from({ length: data.length }, (_, i) => ({ dataIndex: i, virtualIndex: i }));
     }
 
-    const duplicatesPerSide = Math.max((visibleItems || 5) * 2, data.length * 2);
+    const duplicatesPerSide = Math.max(visibleCount * 2, data.length * 2);
     const indices = [];
 
     const startIndex = flooredPosition - duplicatesPerSide;
@@ -1304,7 +1308,7 @@ export const Picker = polymorphicFactory<PickerFactory>((_props) => {
     }
 
     return indices;
-  }, [loop, data.length, visibleItems, flooredPosition]);
+  }, [loop, data.length, visibleCount, flooredPosition]);
 
   // Render the items with enhanced handling for loop transitions and 3D effect
   const renderItems = () => {
@@ -1328,8 +1332,9 @@ export const Picker = polymorphicFactory<PickerFactory>((_props) => {
 
       // Only render items in the visible range
       if (Math.abs(relativePos) <= visibleRange) {
-        // Calculate the position of the item
-        const itemOffset = relativePos * (itemHeight || 40);
+        // The item's offset from the centre, in item heights: CSS multiplies it by
+        // --picker-item-height, so a responsive height lays out right on the first paint.
+        const itemOffset = `calc(var(--picker-item-height, 40px) * ${relativePos})`;
 
         // Calculate the distance from the center
         const distanceFromCenter = Math.abs(relativePos);
@@ -1379,13 +1384,13 @@ export const Picker = polymorphicFactory<PickerFactory>((_props) => {
             : 0;
 
           transform = `
-            translateY(${itemOffset}px)
+            translateY(${itemOffset})
             translateZ(${zTranslation}px)
             rotateX(${rotationAngle}deg)
             scale(${scale})
           `;
         } else {
-          transform = `translateY(${itemOffset}px) scale(${scale})`;
+          transform = `translateY(${itemOffset}) scale(${scale})`;
         }
 
         items.push(
@@ -1401,7 +1406,6 @@ export const Picker = polymorphicFactory<PickerFactory>((_props) => {
               ...itemStyles.style,
               transform,
               opacity,
-              height: `${itemHeight || 40}px`,
               transition: isDragging || isWheeling || isMomentumScrolling ? 'none' : undefined,
               filter: `blur(${blurAmount})`,
               // Add pointer-events: none when opacity is very low to prevent clicking on nearly invisible items
@@ -1444,91 +1448,99 @@ export const Picker = polymorphicFactory<PickerFactory>((_props) => {
   );
 
   return (
-    <Box
-      ref={mergedRootRef}
-      {...getStyles('root', {
-        style: {
-          perspective: enable3D ? `${perspective}px` : undefined,
-        },
-      })}
-      {...others}
-      onMouseEnter={handleMouseEnter}
-      onMouseLeave={handleMouseLeave}
-      data-disabled={disabled || undefined}
-      data-readonly={readOnly || undefined}
-      data-focused={isFocused || undefined}
-      data-3d={enable3D || undefined}
-      data-with-left-section={!!leftSection || undefined}
-      data-with-right-section={!!rightSection || undefined}
-      role="group"
-      aria-labelledby={label && id ? `${id}-label` : undefined}
-      aria-describedby={
-        (description && id ? `${id}-description` : undefined) ||
-        (keyboardHint && id ? `${id}-hint` : undefined) ||
-        undefined
-      }
-    >
-      {label && id && (
-        <div id={`${id}-label`} className="sr-only">
-          {label}
-        </div>
-      )}
-      {description && id && (
-        <div id={`${id}-description`} className="sr-only">
-          {description}
-        </div>
-      )}
-      {keyboardHint && id && (
-        <div id={`${id}-hint`} className="sr-only">
-          {keyboardHint}
-        </div>
-      )}
+    <>
+      <PickerMediaVariables
+        itemHeight={itemHeight}
+        visibleItems={visibleItems}
+        selector={`.${responsiveClassName}`}
+      />
+      <Box
+        ref={mergedRootRef}
+        {...getStyles('root', {
+          className: responsiveClassName,
+          style: {
+            perspective: enable3D ? `${perspective}px` : undefined,
+          },
+        })}
+        {...others}
+        onMouseEnter={handleMouseEnter}
+        onMouseLeave={handleMouseLeave}
+        data-disabled={disabled || undefined}
+        data-readonly={readOnly || undefined}
+        data-focused={isFocused || undefined}
+        data-3d={enable3D || undefined}
+        data-with-left-section={!!leftSection || undefined}
+        data-with-right-section={!!rightSection || undefined}
+        role="group"
+        aria-labelledby={label && id ? `${id}-label` : undefined}
+        aria-describedby={
+          (description && id ? `${id}-description` : undefined) ||
+          (keyboardHint && id ? `${id}-hint` : undefined) ||
+          undefined
+        }
+      >
+        {label && id && (
+          <div id={`${id}-label`} className="sr-only">
+            {label}
+          </div>
+        )}
+        {description && id && (
+          <div id={`${id}-description`} className="sr-only">
+            {description}
+          </div>
+        )}
+        {keyboardHint && id && (
+          <div id={`${id}-hint`} className="sr-only">
+            {keyboardHint}
+          </div>
+        )}
 
-      <div {...getStyles('wrapper')}>
-        {withHighlight && <div {...getStyles('highlight')} />}
-        {withMask && <div {...getStyles('mask')} />}
-        {withDividers && <div {...getStyles('dividers')} />}
+        <div {...getStyles('wrapper')}>
+          {withHighlight && <div {...getStyles('highlight')} />}
+          {withMask && <div {...getStyles('mask')} />}
+          {withDividers && <div {...getStyles('dividers')} />}
 
-        {renderLeftSection}
-        {renderRightSection}
+          {renderLeftSection}
+          {renderRightSection}
 
-        <div
-          ref={containerRef}
-          {...getStyles('container', {
-            style: {
-              cursor: disabled
-                ? 'not-allowed'
-                : readOnly
-                  ? 'default'
-                  : isDragging
-                    ? 'grabbing'
-                    : 'grab',
-              perspective: enable3D ? `${perspective}px` : undefined,
-              transformStyle: enable3D ? 'preserve-3d' : undefined,
-            },
-          })}
-          onMouseDown={disabled || readOnly ? undefined : handleMouseDown}
-          onTouchStart={disabled || readOnly ? undefined : handleTouchStart}
-          onKeyDown={disabled || readOnly ? undefined : handleKeyDown}
-          onFocus={handleFocus}
-          onBlur={handleBlur}
-          tabIndex={disabled || readOnly ? -1 : 0}
-          role="listbox"
-          aria-activedescendant={id ? `${id}-item-${Math.round(currentPosition)}` : undefined}
-          aria-disabled={disabled || undefined}
-          aria-readonly={readOnly || undefined}
-          data-animating={isAnimating || undefined}
-          data-wheeling={isWheeling || undefined}
-          data-momentum={isMomentumScrolling || undefined}
-          data-disabled={disabled || undefined}
-          data-readonly={readOnly || undefined}
-          data-3d={enable3D || undefined}
-          data-dragging={isDragging || undefined}
-        >
-          {renderItems()}
+          <div
+            ref={containerRef}
+            {...getStyles('container', {
+              style: {
+                cursor: disabled
+                  ? 'not-allowed'
+                  : readOnly
+                    ? 'default'
+                    : isDragging
+                      ? 'grabbing'
+                      : 'grab',
+                perspective: enable3D ? `${perspective}px` : undefined,
+                transformStyle: enable3D ? 'preserve-3d' : undefined,
+              },
+            })}
+            onMouseDown={disabled || readOnly ? undefined : handleMouseDown}
+            onTouchStart={disabled || readOnly ? undefined : handleTouchStart}
+            onKeyDown={disabled || readOnly ? undefined : handleKeyDown}
+            onFocus={handleFocus}
+            onBlur={handleBlur}
+            tabIndex={disabled || readOnly ? -1 : 0}
+            role="listbox"
+            aria-activedescendant={id ? `${id}-item-${Math.round(currentPosition)}` : undefined}
+            aria-disabled={disabled || undefined}
+            aria-readonly={readOnly || undefined}
+            data-animating={isAnimating || undefined}
+            data-wheeling={isWheeling || undefined}
+            data-momentum={isMomentumScrolling || undefined}
+            data-disabled={disabled || undefined}
+            data-readonly={readOnly || undefined}
+            data-3d={enable3D || undefined}
+            data-dragging={isDragging || undefined}
+          >
+            {renderItems()}
+          </div>
         </div>
-      </div>
-    </Box>
+      </Box>
+    </>
   );
 });
 

@@ -15,8 +15,9 @@ export const PickerStylesApi: StylesApiData<PickerFactory> = {
 
   vars: {
     root: {
-      '--picker-height': 'Height of the picker',
-      '--picker-item-height': 'Height of each item',
+      '--picker-height': 'Height of the picker: item height × visible items, computed in CSS',
+      '--picker-item-height': 'Height of each item, set per breakpoint by `itemHeight`',
+      '--picker-visible-items': 'Number of visible items, set per breakpoint by `visibleItems`',
       '--picker-animation-duration': 'Animation speed duration',
       '--picker-animation-easing': 'Animation easing',
       '--picker-perspective': 'Perspective for 3D effect',
