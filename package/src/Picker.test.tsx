@@ -453,13 +453,13 @@ describe('Picker', () => {
     });
 
     // An uncontrolled group with linked columns: the city column's data follows the country.
-    const linked = (city: string) => {
+    const linked = (city: string, loop = false) => {
       const onChange = jest.fn();
       function Linked() {
         const [country, setCountry] = React.useState('Italy');
         return (
           <Picker.Group
-            loop={false}
+            loop={loop}
             defaultValue={{ country: 'Italy', city }}
             onChange={(next) => {
               onChange(next);
@@ -488,28 +488,48 @@ describe('Picker', () => {
       expect(onChange).toHaveBeenLastCalledWith({ country: 'France', city: 'Toulouse' });
     });
 
-    it('takes the item on screen when the value left the data', () => {
-      const { onChange, cityBox } = linked('Rome');
+    it.each([false, true])(
+      'takes the item on screen when the value left the data (loop: %s)',
+      (loop) => {
+        const { onChange, cityBox } = linked('Rome', loop);
+        expect(selected(cityBox)).toBe('Paris');
+        expect(onChange).toHaveBeenLastCalledWith({ country: 'France', city: 'Paris' });
+        expect(onChange).toHaveBeenCalledTimes(2);
+      }
+    );
+
+    it('takes the item on screen of a looping wheel past the end of the new data', () => {
+      // Palermo was the fifth city: the fifth place on a ring of four is the first city.
+      const { onChange, cityBox } = linked('Palermo', true);
       expect(selected(cityBox)).toBe('Paris');
       expect(onChange).toHaveBeenLastCalledWith({ country: 'France', city: 'Paris' });
     });
 
-    it('shows the value when its data arrives after it', () => {
+    // The data arrives after the value, or comes back in another order.
+    it.each([
+      [false, [], 'Naples'],
+      [true, [], 'Naples'],
+      [false, cities.Italy, 'Milan'],
+      [true, cities.Italy, 'Milan'],
+    ])('shows the value in its new data (loop: %s, from %j)', (loop, from, value) => {
       const onChange = jest.fn();
-      function Async() {
-        const [data, setData] = React.useState<string[]>([]);
+      function Replaced() {
+        const [data, setData] = React.useState<string[]>(from);
         return (
           <>
-            <Picker data={data} defaultValue="Naples" loop={false} onChange={onChange} />
-            <button type="button" onClick={() => setData(cities.Italy)}>
-              load
+            <Picker data={data} defaultValue={value} loop={loop} onChange={onChange} />
+            <button type="button" onClick={() => setData([...cities.Italy].reverse())}>
+              replace
             </button>
           </>
         );
       }
-      const { container, getByRole } = render(<Async />);
-      fireEvent.click(getByRole('button', { name: 'load' }));
-      expect(selected(container.querySelector<HTMLElement>('[role="listbox"]')!)).toBe('Naples');
+      const { container, getByRole } = render(<Replaced />);
+      fireEvent.click(getByRole('button', { name: 'replace' }));
+      act(() => {
+        jest.advanceTimersByTime(1000);
+      });
+      expect(selected(container.querySelector<HTMLElement>('[role="listbox"]')!)).toBe(value);
       expect(onChange).not.toHaveBeenCalled();
     });
 

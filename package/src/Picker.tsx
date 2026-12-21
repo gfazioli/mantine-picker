@@ -977,17 +977,19 @@ export const Picker = polymorphicFactory<PickerFactory>((_props) => {
   // after its value) can leave it past the new end, or on an item that is not the value. When the
   // item on screen is gone from the data, or the wheel is past its end, a wheel at rest moves to
   // the value or, when the value is gone too, to the nearest item, which becomes the value
-  // (notified once). A gesture in progress ends on the new data by itself, and a value that
-  // changed in this same render is the value effect's to show.
+  // (notified once). A looping wheel has no ends and nothing to anchor: at rest it turns to the
+  // value on the ring it is on, or the item on screen becomes the value. A gesture in progress
+  // ends on the new data by itself, and a value that changed in this same render is the value
+  // effect's to show.
   const prevDataRef = useRef(data);
   useIsomorphicEffect(() => {
     const prevData = prevDataRef.current;
     prevDataRef.current = data;
-    if (prevData === data || loop || data.length === 0) {
+    if (prevData === data || data.length === 0) {
       return;
     }
     let anchored = false;
-    if (prevData.length > 0) {
+    if (!loop && prevData.length > 0) {
       const anchorIndex = clampIndex(Math.round(currentPositionRef.current), prevData.length);
       const anchor = prevData[anchorIndex];
       const newIndex = data[anchorIndex] === anchor ? anchorIndex : data.indexOf(anchor);
@@ -1006,12 +1008,16 @@ export const Picker = polymorphicFactory<PickerFactory>((_props) => {
     }
     const valueIndex = _value === undefined ? -1 : data.indexOf(_value);
     let centred = Math.round(currentPositionRef.current);
-    if (!anchored || centred < 0 || centred > data.length - 1) {
-      centred = valueIndex !== -1 ? valueIndex : clampIndex(centred, data.length);
-      if (centred !== currentPositionRef.current) {
-        currentPositionRef.current = centred;
-        setCurrentPosition(centred);
+    if (wraps) {
+      if (valueIndex !== -1) {
+        centred += valueIndex - wrapIndex(centred, data.length);
       }
+    } else if (!anchored || centred < 0 || centred > data.length - 1) {
+      centred = valueIndex !== -1 ? valueIndex : clampIndex(centred, data.length);
+    }
+    if (centred !== currentPositionRef.current) {
+      currentPositionRef.current = centred;
+      setCurrentPosition(centred);
     }
     if (valueIndex === -1 && _value !== undefined) {
       snapAndNotify(centred);
