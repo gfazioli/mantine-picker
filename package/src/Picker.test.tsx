@@ -376,38 +376,27 @@ describe('Picker', () => {
   });
 
   describe('focus (#73)', () => {
-    it('takes focus from a press, so the arrow keys work after it', () => {
-      jest.useFakeTimers();
-      const frames = (count: number) => {
-        for (let i = 0; i < count; i++) {
-          act(() => {
-            jest.advanceTimersByTime(16);
-          });
-        }
-      };
-      try {
-        const onChange = jest.fn();
-        const { container } = render(
-          <Picker data={sampleData} defaultValue="Apple" animate={false} onChange={onChange} />
-        );
-        const listbox = container.querySelector<HTMLElement>('[role="listbox"]')!;
-        fireEvent.mouseDown(listbox, { clientY: 100 });
-        fireEvent.mouseUp(window);
-        frames(30);
-        expect(document.activeElement).toBe(listbox);
-        fireEvent.keyDown(document.activeElement!, { key: 'ArrowDown' });
-        frames(30);
-        expect(onChange).toHaveBeenLastCalledWith('Banana');
-      } finally {
-        jest.useRealTimers();
-      }
+    // jsdom does not move focus on a press, so these check that the press is left to the browser,
+    // which focuses the listbox (tabIndex 0) without a keyboard focus ring.
+    it('leaves the press to the browser, so it focuses the picker', () => {
+      const { container } = render(<Picker data={sampleData} />);
+      const listbox = container.querySelector<HTMLElement>('[role="listbox"]')!;
+      expect(listbox).toHaveAttribute('tabindex', '0');
+      expect(fireEvent.mouseDown(listbox, { clientY: 100 })).toBe(true);
+      // While the drag lasts no text selection may start, here or anywhere on the page.
+      const selectStart = () => fireEvent(document, new Event('selectstart', { cancelable: true }));
+      expect(selectStart()).toBe(false);
+      fireEvent.mouseUp(window);
+      expect(selectStart()).toBe(true);
+      expect(fireEvent.dragStart(listbox)).toBe(false);
+      expect(listbox.style.userSelect).toBe('none');
     });
 
     it('stays out of the tab order and unfocused with focusable={false}', () => {
       const { container } = render(<Picker data={sampleData} focusable={false} />);
       const listbox = container.querySelector<HTMLElement>('[role="listbox"]')!;
       expect(listbox).toHaveAttribute('tabindex', '-1');
-      fireEvent.mouseDown(listbox, { clientY: 100 });
+      expect(fireEvent.mouseDown(listbox, { clientY: 100 })).toBe(false);
       fireEvent.mouseUp(window);
       expect(document.activeElement).not.toBe(listbox);
     });
