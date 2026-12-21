@@ -27,6 +27,12 @@ It requires **Mantine 9.x** and **React 19**.
 
 [Mantine Picker](https://gfazioli.github.io/mantine-picker/) is an iOS-style wheel picker for React with Mantine, enabling selection through dragging, mouse wheel, clicking, and keyboard navigation.
 
+## Video tutorial
+
+[![Add a wheel picker to your form | Mantine Extensions Tutorial 09](https://i.ytimg.com/vi/Mi3TgH97yyg/maxresdefault.jpg)](https://www.youtube.com/watch?v=Mi3TgH97yyg)
+
+**Add a wheel picker to your form** (1:59): install Picker, give it a list and read its value, turn it sideways with orientation and itemWidth, tint its highlight through the Styles API, join hours and minutes into one value with Picker.Group and a separator, and make itemHeight and visibleItems follow Mantine's breakpoints. More in the [Mantine Extensions Tutorials](https://www.youtube.com/playlist?list=PLdYqZHmBU1Bk) playlist.
+
 ## Features
 
 - 🎡 **iOS-style wheel picker**: Smooth drag, wheel, click, and keyboard navigation, vertical or horizontal (`orientation`)
