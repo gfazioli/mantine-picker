@@ -825,6 +825,54 @@ describe('Picker', () => {
       jest.useRealTimers();
     });
 
+    it('reports the item on screen when a flick ends by loading more', () => {
+      jest.useFakeTimers();
+      const onChange = jest.fn();
+      function Years() {
+        const [years, setYears] = React.useState(range(2016, 2036));
+        return (
+          <Picker
+            data={years}
+            defaultValue={2026}
+            loop={false}
+            loadMoreThreshold={0}
+            onChange={onChange}
+            onLoadMore={(direction) => {
+              if (direction === 'start') {
+                setYears((current) => [...range(current[0] - 20, current[0] - 1), ...current]);
+              }
+            }}
+          />
+        );
+      }
+      const { container } = render(<Years />);
+      const listbox = container.querySelector<HTMLElement>('[role="listbox"]')!;
+      // A quick downward flick whose momentum ends by bouncing on the start edge: that last
+      // frame is the one that asks for more, between the snap and its deferred onChange.
+      fireEvent.mouseDown(listbox, { clientY: 100 });
+      for (let step = 1; step <= 4; step++) {
+        act(() => {
+          jest.advanceTimersByTime(16);
+        });
+        fireEvent.mouseMove(window, { clientY: 100 + step * 40 });
+      }
+      fireEvent.mouseUp(window);
+      // Frame by frame, so React commits between animation frames as in a browser.
+      for (let frame = 0; frame < 200; frame++) {
+        act(() => {
+          jest.advanceTimersByTime(16);
+        });
+      }
+      expect(onChange).toHaveBeenCalled();
+      expect(String(onChange.mock.calls[onChange.mock.calls.length - 1][0])).toBe(
+        selected(container)
+      );
+      // The wheel stops on 2016, the start edge before the prepend, which stays in place.
+      expect(selected(container)).toBe('2016');
+      expect(Array.from(options(container)).map((o) => o.textContent)).toContain('2015');
+      jest.useRealTimers();
+    });
+
     it('keeps an uncontrolled picker on its item when items are prepended', () => {
       function Harness() {
         const [data, setData] = React.useState(range(2000, 2010));
