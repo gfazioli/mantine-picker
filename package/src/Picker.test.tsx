@@ -662,6 +662,56 @@ describe('Picker', () => {
       }
     );
 
+    // A parent that re-renders between the glide's last frame and its report (a timer, another
+    // input) with a data array built in its render: the wheel is still moving until the report,
+    // so the data effect leaves it where the glide put it, and the report names that item.
+    it.each([true, false])(
+      'lets a glide report its item when data changes before the report (loop: %s)',
+      (loop) => {
+        jest.useFakeTimers();
+        const onChange = jest.fn();
+        let rerender = () => {};
+        function Inline() {
+          const [, setTicks] = React.useState(0);
+          rerender = () => setTicks((n) => n + 1);
+          return (
+            <Picker
+              data={Array.from({ length: 60 }, (_, i) => i)}
+              loop={loop}
+              defaultValue={10}
+              onChange={onChange}
+            />
+          );
+        }
+        const { container } = render(<Inline />);
+        const listbox = container.querySelector<HTMLElement>('[role="listbox"]')!;
+        const frame = () =>
+          act(() => {
+            jest.advanceTimersByTime(16);
+          });
+        fireEvent.mouseDown(listbox, { clientY: 300 });
+        for (let step = 1; step <= 4; step++) {
+          frame();
+          fireEvent.mouseMove(window, { clientY: 300 - step * 60 });
+        }
+        fireEvent.mouseUp(window);
+        frame();
+        expect(listbox.hasAttribute('data-momentum')).toBe(true);
+        for (let f = 0; f < 400 && listbox.hasAttribute('data-momentum'); f++) {
+          frame();
+        }
+        expect(onChange).not.toHaveBeenCalled();
+        act(() => rerender());
+        for (let f = 0; f < 60; f++) {
+          frame();
+        }
+        jest.useRealTimers();
+        const landed = Number(selected(listbox));
+        expect(landed).toBeGreaterThan(20);
+        expect(onChange.mock.calls).toEqual([[landed]]);
+      }
+    );
+
     // Data shortened between the glide's last frame and its report (a timer, another input): the
     // report keeps the wheel on the data, as the glide's frames do.
     it('keeps the wheel on an item when data shortens between a glide and its report', () => {
