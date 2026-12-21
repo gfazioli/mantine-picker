@@ -533,6 +533,61 @@ describe('Picker', () => {
       expect(onChange).not.toHaveBeenCalled();
     });
 
+    // Data built in the parent's render is new on every render, so a controlled value always
+    // changes with new data: the wheel turns to it, as it does with the same data.
+    it('turns to a controlled value that changes with new data in the same render', () => {
+      jest.useFakeTimers();
+      const onChange = jest.fn();
+      function Inline() {
+        const [value, setValue] = React.useState('Apple');
+        return (
+          <>
+            <Picker data={[...sampleData]} value={value} onChange={onChange} />
+            <button type="button" onClick={() => setValue('Cherry')}>
+              cherry
+            </button>
+          </>
+        );
+      }
+      const { container, getByRole } = render(<Inline />);
+      const listbox = container.querySelector<HTMLElement>('[role="listbox"]')!;
+      fireEvent.click(getByRole('button', { name: 'cherry' }));
+      expect(selected(listbox)).toBe('Apple');
+      act(() => {
+        jest.advanceTimersByTime(1000);
+      });
+      jest.useRealTimers();
+      expect(selected(listbox)).toBe('Cherry');
+      expect(onChange).not.toHaveBeenCalled();
+    });
+
+    // Data that shrinks while a key step runs toward its end: the step ends on the new last item,
+    // not past it on an empty wheel.
+    it('ends a step on the new last item when data shrinks under it', () => {
+      jest.useFakeTimers();
+      const onChange = jest.fn();
+      const ten = Array.from({ length: 10 }, (_, i) => i);
+      let shrink = () => {};
+      function Shrinking() {
+        const [data, setData] = React.useState(ten);
+        shrink = () => setData(ten.slice(0, 6));
+        return <Picker data={data} loop={false} defaultValue={0} onChange={onChange} />;
+      }
+      const { container } = render(<Shrinking />);
+      const listbox = container.querySelector<HTMLElement>('[role="listbox"]')!;
+      fireEvent.keyDown(listbox, { key: 'End' });
+      act(() => {
+        jest.advanceTimersByTime(32);
+      });
+      act(() => shrink());
+      act(() => {
+        jest.advanceTimersByTime(1000);
+      });
+      jest.useRealTimers();
+      expect(selected(listbox)).toBe('5');
+      expect(onChange.mock.calls).toEqual([[5]]);
+    });
+
     // A parent that re-renders when a glide ends (onScrollEnd sets state) with a data array built
     // in its render, as the scroll events demo does: the glide still reports where it landed.
     it.each([true, false])(
@@ -782,6 +837,45 @@ describe('Picker', () => {
         }
         wait(32);
         act(() => setValue(5));
+        settle();
+        settle();
+        expect(selected(listbox)).toBe('5');
+        expect(onChange).not.toHaveBeenCalled();
+      }
+    );
+
+    // A parent that sets its value from onScrollEnd (a minimum it holds, a reset): the glide has
+    // stopped but not yet reported its item, and the value set there wins over it.
+    it.each([true, false])(
+      'shows a controlled value set from onScrollEnd after a glide (animate: %s)',
+      (animate) => {
+        const onChange = jest.fn();
+        const data = Array.from({ length: 60 }, (_, i) => i);
+        function Reset() {
+          const [value, setValue] = React.useState(10);
+          return (
+            <Picker
+              data={data}
+              loop={false}
+              animate={animate}
+              value={value}
+              onChange={(next) => {
+                onChange(next);
+                setValue(next as number);
+              }}
+              onScrollEnd={() => setValue(5)}
+            />
+          );
+        }
+        const { container } = render(<Reset />);
+        const listbox = container.querySelector<HTMLElement>('[role="listbox"]')!;
+        fireEvent.mouseDown(listbox, { clientY: 300 });
+        for (let step = 1; step <= 4; step++) {
+          wait(16);
+          fireEvent.mouseMove(window, { clientY: 300 - step * 60 });
+        }
+        fireEvent.mouseUp(window, { clientY: 60 });
+        settle();
         settle();
         settle();
         expect(selected(listbox)).toBe('5');
@@ -1067,6 +1161,52 @@ describe('Picker', () => {
       // A tap on the selected item is no change.
       tap(listbox, { clientY: 62 });
       expect(onChange.mock.calls).toEqual([['Date'], ['Cherry'], ['Banana']]);
+    });
+
+    // At the default perspective the next item is drawn from 19.35 px off the centre with 3D, from
+    // 20 px without: a tap 19.5 px off selects it only on the 3D wheel. jsdom keeps whole pixels
+    // in mouse events, so the box starts half a pixel up, its centre at 59.5.
+    it.each([
+      [true, 'Date'],
+      [false, 'Cherry'],
+    ])('selects the item drawn under the tap, enable3D: %s', (enable3D, item) => {
+      const { container } = render(
+        <Picker data={sampleData} defaultValue="Cherry" enable3D={enable3D} />
+      );
+      const listbox = container.querySelector<HTMLElement>('[role="listbox"]')!;
+      listbox.getBoundingClientRect = () =>
+        ({
+          x: 0,
+          y: -0.5,
+          top: -0.5,
+          left: 0,
+          width: 180,
+          height: 120,
+          right: 180,
+          bottom: 119.5,
+        }) as DOMRect;
+      tap(listbox, { clientY: 79 });
+      expect(selected(listbox)).toBe(item);
+    });
+
+    // A press that moves less than 6 px is a tap, so a hand that shakes still selects; one that
+    // moves 6 px is a drag, and a drag that short goes back to the item it started on.
+    it.each([
+      [3, 'Date'],
+      [6, 'Cherry'],
+    ])('takes a press that moves %i px as a tap only under the slop', (travel, item) => {
+      const { container } = render(
+        <Picker data={sampleData} defaultValue="Cherry" enable3D={false} />
+      );
+      const listbox = laidOut(container.querySelector<HTMLElement>('[role="listbox"]')!);
+      fireEvent.mouseDown(listbox, { clientX: 90, clientY: 100 });
+      fireEvent.mouseMove(window, { clientX: 90, clientY: 100 - travel });
+      act(() => {
+        jest.advanceTimersByTime(100);
+      });
+      fireEvent.mouseUp(window, { clientX: 90, clientY: 100 - travel });
+      settle();
+      expect(selected(listbox)).toBe(item);
     });
 
     it('selects a neighbour on a horizontal wheel', () => {
