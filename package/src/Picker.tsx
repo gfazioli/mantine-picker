@@ -1071,14 +1071,38 @@ export const Picker = polymorphicFactory<PickerFactory>((_props) => {
   // effect's to show.
   // The press under way: where it started, the wheel's position then, how far it has gone,
   // whether it caught the wheel in motion, and whether the wheel could turn when it started (two
-  // items or more), which holds for the whole press however the data changes under it.
+  // items or more), which holds for the whole press however the data changes under it. A press
+  // that cannot turn leaves the wheel at rest, so data replaced under it settles at its release:
+  // `anchored` is whether every such change kept the item on screen in place.
   const pressRef = useRef<{
     point: number;
     position: number;
     travel: number;
     caught: boolean;
     turns: boolean;
+    anchored?: boolean;
   } | null>(null);
+
+  const settleOnData = (anchored: boolean) => {
+    const valueIndex = _value === undefined ? -1 : rawSelectedIndex;
+    let centred = Math.round(currentPositionRef.current);
+    if (wraps) {
+      if (valueIndex !== -1) {
+        centred += valueIndex - wrapIndex(centred, data.length);
+      }
+    } else if (!anchored || centred < 0 || centred > data.length - 1) {
+      centred = valueIndex !== -1 ? valueIndex : clampIndex(centred, data.length);
+    }
+    if (centred !== currentPositionRef.current) {
+      currentPositionRef.current = centred;
+      setCurrentPosition(centred);
+    }
+    if (valueIndex === -1 && _value !== undefined) {
+      snapAndNotify(centred);
+    }
+  };
+  const settleOnDataRef = useRef(settleOnData);
+  settleOnDataRef.current = settleOnData;
 
   const prevDataRef = useRef(data);
   useIsomorphicEffect(() => {
@@ -1118,24 +1142,13 @@ export const Picker = polymorphicFactory<PickerFactory>((_props) => {
       momentumAnimationRef.current !== null ||
       glideReportRef.current !== null;
     if (moving || _value !== prevValueRef.current) {
+      const press = pressRef.current;
+      if (press && !press.turns) {
+        press.anchored = (press.anchored ?? true) && anchored;
+      }
       return;
     }
-    const valueIndex = _value === undefined ? -1 : rawSelectedIndex;
-    let centred = Math.round(currentPositionRef.current);
-    if (wraps) {
-      if (valueIndex !== -1) {
-        centred += valueIndex - wrapIndex(centred, data.length);
-      }
-    } else if (!anchored || centred < 0 || centred > data.length - 1) {
-      centred = valueIndex !== -1 ? valueIndex : clampIndex(centred, data.length);
-    }
-    if (centred !== currentPositionRef.current) {
-      currentPositionRef.current = centred;
-      setCurrentPosition(centred);
-    }
-    if (valueIndex === -1 && _value !== undefined) {
-      snapAndNotify(centred);
-    }
+    settleOnData(anchored);
   }, [data, loop]);
 
   // Ask for more as the wheel crosses each item and when data changes; animateToPosition asks as
@@ -1492,7 +1505,10 @@ export const Picker = polymorphicFactory<PickerFactory>((_props) => {
       }
     } else if (press && !press.turns) {
       // A press that started on fewer than two items and went past the slop was the page's swipe,
-      // and selects nothing.
+      // and selects nothing; data replaced under it settles now, as it would have at rest.
+      if (press.anchored !== undefined && data.length > 0) {
+        settleOnDataRef.current(press.anchored);
+      }
       return;
     }
 
