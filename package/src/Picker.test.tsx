@@ -873,6 +873,14 @@ describe('Picker', () => {
       jest.useRealTimers();
     });
 
+    it('renders enough items for the largest responsive count', () => {
+      const { container } = render(
+        <Picker data={range(1, 100)} defaultValue={50} visibleItems={{ base: 3, md: 9 }} />
+      );
+      // 9 visible plus 2 per side, before the count is read back from CSS
+      expect(options(container).length).toBeGreaterThanOrEqual(13);
+    });
+
     it('keeps an uncontrolled picker on its item when items are prepended', () => {
       function Harness() {
         const [data, setData] = React.useState(range(2000, 2010));
