@@ -1691,10 +1691,10 @@ export const Picker = polymorphicFactory<PickerFactory>((_props) => {
         return;
       }
 
-      stopMomentum();
-
       // Steps go on from where a running animation is going, so quick presses add up; a wheel
-      // that loops steps round its ring, one without loop stops at its ends.
+      // that loops steps round its ring, one without loop stops at its ends. A navigation key stops
+      // a glide through animateToPosition, which leaves it to land and report when the key has
+      // nowhere to go; any other key (Shift, Tab, a letter) leaves the glide alone.
       const from = Math.round(animationTargetRef.current ?? currentPositionRef.current);
       const stepTo = (step: number) => {
         e.preventDefault();
@@ -1728,7 +1728,7 @@ export const Picker = polymorphicFactory<PickerFactory>((_props) => {
           break;
       }
     },
-    [data.length, wraps, disabled, readOnly, horizontal, animateToPosition, stopMomentum]
+    [data.length, wraps, disabled, readOnly, horizontal, animateToPosition]
   );
 
   // Handle focus
