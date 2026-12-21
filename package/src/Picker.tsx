@@ -655,6 +655,10 @@ export const Picker = polymorphicFactory<PickerFactory>((_props) => {
   const lastMoveTime = useRef<number>(0);
   const lastMovePosition = useRef<number>(0);
   const momentumAnimationRef = useRef<number | null>(null);
+  // The frame that reports where a glide ended. Input in that frame does not cancel it, so the
+  // glide's item is reported however the wheel goes on; a controlled value set in that frame, a
+  // loop turned off or an unmount does.
+  const glideReportRef = useRef<number | null>(null);
 
   // State for tracking wheel scrolling
   const [isWheeling, setIsWheeling] = useState(false);
@@ -985,6 +989,8 @@ export const Picker = polymorphicFactory<PickerFactory>((_props) => {
       return;
     }
     if (_value !== prevValueRef.current && selectedIndex !== -1) {
+      // The value set here wins over the report of a glide that has just ended.
+      cancelFrame(glideReportRef);
       if (animate) {
         const targetPosition = findBestPathToValue(selectedIndex);
         animateToPosition(targetPosition);
@@ -1027,6 +1033,7 @@ export const Picker = polymorphicFactory<PickerFactory>((_props) => {
 
       stopAnimation();
       stopMomentum();
+      cancelFrame(glideReportRef);
 
       const realIndex = Math.round(clampedPosition);
       if (realIndex >= 0 && realIndex < data.length && _value !== data[realIndex]) {
@@ -1094,7 +1101,8 @@ export const Picker = polymorphicFactory<PickerFactory>((_props) => {
       isDragging ||
       isWheeling ||
       animationRef.current !== null ||
-      momentumAnimationRef.current !== null;
+      momentumAnimationRef.current !== null ||
+      glideReportRef.current !== null;
     if (moving || _value !== prevValueRef.current) {
       return;
     }
@@ -1206,6 +1214,7 @@ export const Picker = polymorphicFactory<PickerFactory>((_props) => {
         momentumAnimationRef.current = requestAnimationFrame(momentumScroll);
       } else {
         // End of momentum, snap directly to nearest item WITHOUT animation
+        momentumAnimationRef.current = null;
         setIsMomentumScrolling(false);
 
         // Find the nearest item
@@ -1221,20 +1230,17 @@ export const Picker = polymorphicFactory<PickerFactory>((_props) => {
 
         // Update the DOM before calling onChange; items prepended in between (onLoadMore asked
         // by this very snap) move the index with them. Until that frame the glide is not over:
-        // its handle stays, so data changed in between does not take the wheel for one at rest.
-        // Data shortened in that frame (onScrollEnd setting state) keeps the wheel on it, as the
-        // glide's frames do.
-        momentumAnimationRef.current = requestAnimationFrame(() => {
-          momentumAnimationRef.current = null;
-          let landed = roundedPosition + readShift();
-          if (!wraps) {
-            landed = clampIndex(landed, dataLengthRef.current);
+        // data changed in between does not take the wheel for one at rest, and data shortened in
+        // it (onScrollEnd setting state) keeps the wheel on it, as the glide's frames do.
+        glideReportRef.current = requestAnimationFrame(() => {
+          glideReportRef.current = null;
+          const landed = roundedPosition + readShift();
+          const kept = wraps ? landed : clampIndex(landed, dataLengthRef.current);
+          if (kept !== landed) {
+            currentPositionRef.current = kept;
+            setCurrentPosition(kept);
           }
-          if (landed !== currentPositionRef.current) {
-            currentPositionRef.current = landed;
-            setCurrentPosition(landed);
-          }
-          snapAndNotifyRef.current(landed);
+          snapAndNotifyRef.current(kept);
         });
       }
 
@@ -1251,6 +1257,7 @@ export const Picker = polymorphicFactory<PickerFactory>((_props) => {
     return () => {
       cancelFrame(animationRef);
       cancelFrame(momentumAnimationRef);
+      cancelFrame(glideReportRef);
       if (wheelTimeoutRef.current) {
         clearTimeout(wheelTimeoutRef.current);
       }
