@@ -1003,6 +1003,15 @@ export const Picker = polymorphicFactory<PickerFactory>((_props) => {
   // value on the ring it is on, or the item on screen becomes the value. A gesture in progress
   // ends on the new data by itself, and a value that changed in this same render is the value
   // effect's to show.
+  // The press under way: where it started, the wheel's position then, how far it has gone, and
+  // whether it caught the wheel in motion.
+  const pressRef = useRef<{
+    point: number;
+    position: number;
+    travel: number;
+    caught: boolean;
+  } | null>(null);
+
   const prevDataRef = useRef(data);
   useIsomorphicEffect(() => {
     const prevData = prevDataRef.current;
@@ -1022,6 +1031,16 @@ export const Picker = polymorphicFactory<PickerFactory>((_props) => {
         lastMovePosition.current += shift;
         currentPositionRef.current += shift;
         setCurrentPosition((position) => position + shift);
+        // A key pressed before the animation's next frame steps on from its target, and a press
+        // under way selects from where it started: both move with the items too. The animation
+        // adds the same shift to its own target on that frame and writes it back, so it is not
+        // counted twice.
+        if (animationTargetRef.current !== null) {
+          animationTargetRef.current += shift;
+        }
+        if (pressRef.current) {
+          pressRef.current.position += shift;
+        }
       }
     }
     const moving =
@@ -1244,14 +1263,6 @@ export const Picker = polymorphicFactory<PickerFactory>((_props) => {
         )
       : visibleCount;
 
-  // The press under way: where it started, the wheel's position then, how far it has gone, and
-  // whether it caught the wheel in motion.
-  const pressRef = useRef<{
-    point: number;
-    position: number;
-    travel: number;
-    caught: boolean;
-  } | null>(null);
   const lastTouchRef = useRef(-Infinity);
 
   // How many items from the centre a point on the scroll axis is, on the wheel as drawn. With 3D an
