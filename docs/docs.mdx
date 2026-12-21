@@ -70,7 +70,7 @@ When `data` changes under a picker at rest to a list that is not empty, the whee
 
 ## Load more on scroll
 
-For long or unbounded lists, such as years, pass `onLoadMore`: it is called with `'start'` or `'end'` when the wheel comes within `loadMoreThreshold` items of an edge (`3` by default), and you add the items to `data` in your state. It works with `loop={false}` only.
+For long or unbounded lists, such as years, pass `onLoadMore`: it is called with `'start'` or `'end'` when the wheel, or the item it is turning to, comes within `loadMoreThreshold` items of an edge (`3` by default), and you add the items to `data` in your state. It works with `loop={false}` only.
 
 It is called once per edge for each length of `data`: if there is nothing more to add, the picker does not ask again until the length of `data` changes. When you prepend items, the item on screen stays in place. The picker renders only the items around the centre, so a long `data` adds nothing to the page.
 

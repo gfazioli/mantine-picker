@@ -124,10 +124,10 @@ export interface PickerBaseProps<T = string | number> {
   onChange?: (value: T) => void;
 
   /**
-   * Called when the wheel comes within `loadMoreThreshold` items of an edge, so the app can
-   * append (`'end'`) or prepend (`'start'`) items to `data`. It fires once per edge for each
-   * length of `data`, and only with `loop={false}`. The item on screen stays put when items
-   * are prepended.
+   * Called when the wheel, or the item it is turning to, comes within `loadMoreThreshold` items of
+   * an edge, so the app can append (`'end'`) or prepend (`'start'`) items to `data`. It fires
+   * once per edge for each length of `data`, and only with `loop={false}`. The item on screen
+   * stays put when items are prepended.
    */
   onLoadMore?: (direction: 'start' | 'end') => void;
 
@@ -842,6 +842,33 @@ export const Picker = polymorphicFactory<PickerFactory>((_props) => {
 
   const jumpingRef = useRef(false);
 
+  // Ask for more items near an edge: once per edge for each length of data, so a consumer that
+  // has nothing more to add is not asked again until the length of data changes. Where the wheel
+  // is and where it is turning to both count: keys held faster than the wheel turns take its
+  // target to the edge well before the wheel. Both are read from the refs: the render that brings
+  // prepended items still holds the old position, and the anchoring effect has already moved the
+  // refs past them.
+  const loadMoreAskedRef = useRef({ start: -1, end: -1 });
+  const askForMoreRef = useRef(() => {});
+  askForMoreRef.current = () => {
+    const length = dataLengthRef.current;
+    if (!onLoadMore || loop || length === 0) {
+      return;
+    }
+    const threshold = Math.max(0, loadMoreThreshold ?? 3);
+    const asked = loadMoreAskedRef.current;
+    const position = Math.round(currentPositionRef.current);
+    const target = Math.round(animationTargetRef.current ?? currentPositionRef.current);
+    if (Math.min(position, target) <= threshold && asked.start !== length) {
+      asked.start = length;
+      onLoadMore('start');
+    }
+    if (Math.max(position, target) >= length - 1 - threshold && asked.end !== length) {
+      asked.end = length;
+      onLoadMore('end');
+    }
+  };
+
   // Animate to a position. A request made while an animation runs retargets it: the wheel goes on
   // from where it is to the new target, and only the last target is snapped and notified.
   const animateToPosition = useCallback(
@@ -875,6 +902,7 @@ export const Picker = polymorphicFactory<PickerFactory>((_props) => {
       // A retargeted jump stays one.
       jumpingRef.current = distance > 1 || (running && jumpingRef.current);
       animationTargetRef.current = clampedTargetPosition;
+      askForMoreRef.current();
 
       // Adjust duration based on distance - much shorter for small distances
       const duration = Math.min(
@@ -1083,27 +1111,11 @@ export const Picker = polymorphicFactory<PickerFactory>((_props) => {
     }
   }, [data, loop]);
 
-  // Ask for more items near an edge: once per edge for each length of data, so a consumer that
-  // has nothing more to add is not asked again until the length of data changes. The position is read
-  // from the ref: the render that brings prepended items still holds the old position, and the
-  // anchoring effect above has already moved the ref past them.
+  // Ask for more as the wheel crosses each item and when data changes; animateToPosition asks as
+  // its target moves.
   const centredCell = Math.round(currentPosition);
-  const loadMoreAskedRef = useRef({ start: -1, end: -1 });
   useEffect(() => {
-    if (!onLoadMore || loop || data.length === 0) {
-      return;
-    }
-    const threshold = Math.max(0, loadMoreThreshold ?? 3);
-    const asked = loadMoreAskedRef.current;
-    const position = Math.round(currentPositionRef.current);
-    if (position <= threshold && asked.start !== data.length) {
-      asked.start = data.length;
-      onLoadMore('start');
-    }
-    if (position >= data.length - 1 - threshold && asked.end !== data.length) {
-      asked.end = data.length;
-      onLoadMore('end');
-    }
+    askForMoreRef.current();
   }, [centredCell, data.length, loop, onLoadMore, loadMoreThreshold]);
 
   // Function to apply momentum scrolling
