@@ -1144,9 +1144,13 @@ export const Picker = polymorphicFactory<PickerFactory>((_props) => {
     lastMovePosition.current = currentPosition;
   };
 
-  // Handle mouse down event
-  const handleMouseDown = (e: React.MouseEvent) => {
+  // Handle mouse down event. preventDefault keeps the press from selecting text, and with it the
+  // browser's own focus on press, so the picker takes focus itself: the arrow keys work after a drag.
+  const handleMouseDown = (e: React.MouseEvent<HTMLDivElement>) => {
     e.preventDefault();
+    if (focusable) {
+      e.currentTarget.focus({ preventScroll: true });
+    }
     startDrag(axisPoint(e, horizontal));
   };
 
@@ -1720,7 +1724,7 @@ export const Picker = polymorphicFactory<PickerFactory>((_props) => {
             onKeyDown={disabled || readOnly ? undefined : handleKeyDown}
             onFocus={handleFocus}
             onBlur={handleBlur}
-            tabIndex={disabled || readOnly ? -1 : 0}
+            tabIndex={disabled || readOnly || !focusable ? -1 : 0}
             role="listbox"
             aria-orientation={horizontal ? 'horizontal' : 'vertical'}
             aria-activedescendant={id && data.length > 0 ? `${id}-item-${centredIndex}` : undefined}

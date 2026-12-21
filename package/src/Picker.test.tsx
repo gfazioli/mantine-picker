@@ -375,6 +375,44 @@ describe('Picker', () => {
     });
   });
 
+  describe('focus (#73)', () => {
+    it('takes focus from a press, so the arrow keys work after it', () => {
+      jest.useFakeTimers();
+      const frames = (count: number) => {
+        for (let i = 0; i < count; i++) {
+          act(() => {
+            jest.advanceTimersByTime(16);
+          });
+        }
+      };
+      try {
+        const onChange = jest.fn();
+        const { container } = render(
+          <Picker data={sampleData} defaultValue="Apple" animate={false} onChange={onChange} />
+        );
+        const listbox = container.querySelector<HTMLElement>('[role="listbox"]')!;
+        fireEvent.mouseDown(listbox, { clientY: 100 });
+        fireEvent.mouseUp(window);
+        frames(30);
+        expect(document.activeElement).toBe(listbox);
+        fireEvent.keyDown(document.activeElement!, { key: 'ArrowDown' });
+        frames(30);
+        expect(onChange).toHaveBeenLastCalledWith('Banana');
+      } finally {
+        jest.useRealTimers();
+      }
+    });
+
+    it('stays out of the tab order and unfocused with focusable={false}', () => {
+      const { container } = render(<Picker data={sampleData} focusable={false} />);
+      const listbox = container.querySelector<HTMLElement>('[role="listbox"]')!;
+      expect(listbox).toHaveAttribute('tabindex', '-1');
+      fireEvent.mouseDown(listbox, { clientY: 100 });
+      fireEvent.mouseUp(window);
+      expect(document.activeElement).not.toBe(listbox);
+    });
+  });
+
   describe('Styles API on every selector (#22)', () => {
     const selectors = [
       'wrapper',
