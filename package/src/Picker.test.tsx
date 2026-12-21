@@ -377,6 +377,65 @@ describe('Picker', () => {
     });
   });
 
+  describe('onChange only on a change (#78)', () => {
+    const frames = (count: number) => {
+      for (let i = 0; i < count; i++) {
+        act(() => {
+          jest.advanceTimersByTime(16);
+        });
+      }
+    };
+    // A slow drag of a quarter item: no momentum, it falls back to the item it started on.
+    const shortDrag = (listbox: HTMLElement) => {
+      fireEvent.mouseDown(listbox, { clientY: 100 });
+      for (let step = 1; step <= 10; step++) {
+        act(() => {
+          jest.advanceTimersByTime(100);
+        });
+        fireEvent.mouseMove(window, { clientY: 100 - step });
+      }
+      fireEvent.mouseUp(window);
+      frames(60);
+    };
+
+    beforeEach(() => {
+      jest.useFakeTimers();
+    });
+
+    afterEach(() => {
+      jest.useRealTimers();
+    });
+
+    it('stays silent when a short drag falls back to the same item', () => {
+      const onChange = jest.fn();
+      const { container } = render(
+        <Picker data={sampleData} defaultValue="Cherry" onChange={onChange} />
+      );
+      const listbox = container.querySelector<HTMLElement>('[role="listbox"]')!;
+      shortDrag(listbox);
+      expect(listbox.querySelector('[data-selected]')).toHaveTextContent('Cherry');
+      expect(onChange).not.toHaveBeenCalled();
+    });
+
+    it('tells a controlled parent that kept its value about the next try too', () => {
+      const onChange = jest.fn();
+      const { container } = render(
+        <Picker data={sampleData} value="Cherry" onChange={onChange} loop={false} />
+      );
+      const listbox = container.querySelector<HTMLElement>('[role="listbox"]')!;
+      fireEvent.keyDown(listbox, { key: 'ArrowDown' });
+      frames(60);
+      fireEvent.keyDown(listbox, { key: 'ArrowUp' });
+      frames(60);
+      fireEvent.keyDown(listbox, { key: 'ArrowDown' });
+      frames(60);
+      // The parent keeps Cherry, so the wheel goes back to it after each try: every try is
+      // announced, the way back is not.
+      expect(onChange.mock.calls).toEqual([['Date'], ['Banana'], ['Date']]);
+      expect(listbox.querySelector('[data-selected]')).toHaveTextContent('Cherry');
+    });
+  });
+
   describe('option ids', () => {
     it('gives each item one id when a loop is shorter than the window', () => {
       const { container } = render(
