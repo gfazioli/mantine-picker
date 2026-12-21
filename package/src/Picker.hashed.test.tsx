@@ -38,7 +38,7 @@ describe('Picker with hashed CSS module classes', () => {
         expect(element).toHaveClass(Picker.classes['sr-only']);
       }
       expect(root).toHaveAttribute('aria-labelledby', 'p-label');
-      expect(root).toHaveAttribute('aria-describedby', 'p-description');
+      expect(root).toHaveAttribute('aria-describedby', 'p-description p-hint');
     }
   );
 });
