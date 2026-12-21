@@ -779,6 +779,40 @@ describe('Picker', () => {
       expect(asked).toEqual(['start']);
     });
 
+    it('snaps the wheel to the item on screen when its last step loads more', () => {
+      jest.useFakeTimers();
+      const onChange = jest.fn();
+      function Years() {
+        const [years, setYears] = React.useState(range(2016, 2036));
+        return (
+          <Picker
+            data={years}
+            defaultValue={2026}
+            loop={false}
+            onChange={onChange}
+            onLoadMore={(direction) => {
+              if (direction === 'start') {
+                setYears((current) => [...range(current[0] - 20, current[0] - 1), ...current]);
+              }
+            }}
+          />
+        );
+      }
+      const { container } = render(<Years />);
+      const listbox = container.querySelector<HTMLElement>('[role="listbox"]')!;
+      // 0.2 item per step at the default 40px: 33 steps up end on 2019, the step that asks for
+      // more (2019 is 3 items from the start edge).
+      for (let step = 0; step < 33; step++) {
+        fireEvent.wheel(listbox, { deltaY: -100 });
+      }
+      act(() => {
+        jest.advanceTimersByTime(1500);
+      });
+      expect(selected(container)).toBe('2019');
+      expect(onChange).toHaveBeenLastCalledWith(2019);
+      jest.useRealTimers();
+    });
+
     it('keeps an uncontrolled picker on its item when items are prepended', () => {
       function Harness() {
         const [data, setData] = React.useState(range(2000, 2010));

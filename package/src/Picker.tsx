@@ -1251,6 +1251,10 @@ export const Picker = polymorphicFactory<PickerFactory>((_props) => {
 
     wheelTimeoutRef.current = null;
   }, [loop, data.length, snapAndNotify, animateToPosition]);
+  // The debounce timer below fires after later renders (items prepended by onLoadMore on the
+  // last wheel step): it snaps through the current wheelSnapToNearest, never the one it closed over.
+  const wheelSnapRef = useRef(wheelSnapToNearest);
+  wheelSnapRef.current = wheelSnapToNearest;
 
   // Handle wheel event
   const handleWheel = useCallback(
@@ -1313,13 +1317,13 @@ export const Picker = polymorphicFactory<PickerFactory>((_props) => {
 
       wheelTimeoutRef.current = setTimeout(() => {
         if (Date.now() - lastWheelEventTime.current >= 150) {
-          wheelSnapToNearest();
+          wheelSnapRef.current();
         } else {
           // Retry after another 150ms
           if (wheelTimeoutRef.current) {
             clearTimeout(wheelTimeoutRef.current);
           }
-          wheelTimeoutRef.current = setTimeout(wheelSnapToNearest, 150);
+          wheelTimeoutRef.current = setTimeout(() => wheelSnapRef.current(), 150);
         }
       }, 150);
     },
@@ -1334,7 +1338,6 @@ export const Picker = polymorphicFactory<PickerFactory>((_props) => {
       wheelSensitivity,
       isMomentumScrolling,
       isWindows,
-      wheelSnapToNearest,
     ]
   );
 
