@@ -31,7 +31,7 @@ It's inspired by the iOS picker and allows you to create a similar effect with a
 
 ## Controlled
 
-Pass both `value` and `onChange` to use the `Picker` in controlled mode. The selected item is fully owned by your state, and the picker mirrors any external value change (e.g. from a `Select` or another input bound to the same state).
+Pass both `value` and `onChange` to use the `Picker` in controlled mode. The selected item is fully owned by your state, and the picker mirrors any external value change (e.g. from a `Select` or another input bound to the same state), a change that arrives while the wheel is still moving included: the wheel turns to the new value from where it is.
 
 <Demo data={demos.pickerOnChange} />
 
@@ -154,6 +154,7 @@ The Picker component provides built-in keyboard navigation and screen reader sup
 - **Arrow Up/Down** — move one item up/down (**Arrow Left/Right** when `orientation="horizontal"`)
 - **Home/End** — jump to first/last item
 - **Page Up/Down** — move 5 items at a time
+- Quick presses add up: a key pressed while the wheel is still moving steps on from where it is going
 - `role="listbox"` and `role="option"` for semantic structure
 - `aria-selected` on the active item, `aria-activedescendant` and `aria-orientation` on the listbox
 - `aria-disabled` and `aria-readonly` when applicable
