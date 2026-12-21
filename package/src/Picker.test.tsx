@@ -1786,6 +1786,37 @@ describe('Picker', () => {
         expect(onChange).not.toHaveBeenCalled();
       });
 
+      // Data replaced under a swipe that moved nothing settles at its release as it would at rest:
+      // the value gone, the item on screen becomes the value; the value still there but no longer
+      // on screen (a change that did not keep the item in place), the wheel turns to it.
+      it.each([
+        ['the value gone', [['B', 'C']], 'B', [['B']]],
+        ['the item on screen moved', [['B'], ['A', 'B']], 'A', []],
+        ['the item kept in place', [['Z', 'A']], 'A', []],
+      ])('settles data replaced under a swipe that moves nothing, %s', (_, steps, shown, calls) => {
+        const onChange = jest.fn();
+        let setData: (data: string[]) => void = () => {};
+        function Replaced() {
+          const [data, set] = React.useState(['A']);
+          setData = set;
+          return <Picker data={data} defaultValue="A" loop={false} onChange={onChange} />;
+        }
+        const { container } = render(<Replaced />);
+        const listbox = container.querySelector<HTMLElement>('[role="listbox"]')!;
+        fireEvent.mouseDown(listbox, { clientY: 100 });
+        act(() => {
+          jest.advanceTimersByTime(16);
+        });
+        fireEvent.mouseMove(window, { clientY: 120 });
+        for (const data of steps) {
+          act(() => setData(data));
+        }
+        fireEvent.mouseUp(window, { clientY: 120 });
+        settle();
+        expect(listbox.querySelector('[data-selected]')?.textContent).toBe(shown);
+        expect(onChange.mock.calls).toEqual(calls);
+      });
+
       it.each([0, 1])('cancels the press with focusable={false} and %i items', (count) => {
         const { container } = render(<Picker data={['Only'].slice(0, count)} focusable={false} />);
         const listbox = container.querySelector<HTMLElement>('[role="listbox"]')!;
