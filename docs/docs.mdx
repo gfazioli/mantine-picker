@@ -156,7 +156,9 @@ The Picker component provides built-in keyboard navigation and screen reader sup
 - `aria-selected` on the active item, `aria-activedescendant` and `aria-orientation` on the listbox
 - `aria-disabled` and `aria-readonly` when applicable
 
-Use the `id`, `label`, `description`, and `keyboardHint` props to provide additional context for assistive technologies. Set `focusable={false}` to keep the picker out of the tab order and keep a press from taking focus, for example inside a dropdown that closes when its input loses focus.
+Use the `id`, `label`, `description`, and `keyboardHint` props to provide additional context for assistive technologies: they need `id`, are read by screen readers only and take no room on screen, `unstyled` included. Set `focusable={false}` to keep the picker out of the tab order and keep a press from taking focus, for example inside a dropdown that closes when its input loses focus.
+
+<Demo data={demos.accessibility} />
 
 ## Example: Time Picker
 

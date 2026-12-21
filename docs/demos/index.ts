@@ -1,3 +1,4 @@
+export { accessibility } from './Picker.demo.accessibility';
 export { effect3d } from './Picker.demo.3d';
 export { alarm as pickerAlarm } from './Picker.demo.alarm';
 export { colorPalette as pickerColorPalette } from './Picker.demo.colorPalette';
