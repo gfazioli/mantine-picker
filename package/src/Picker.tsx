@@ -36,6 +36,9 @@ const STOPPED_POINTER_MS = 40;
 
 // A press that travels less than this is a tap: it selects the item under the pointer.
 const TAP_SLOP_PX = 6;
+// A touch tap is followed by the mouse events the browser makes of it: a mouse press this soon
+// after a touch is one of them, and the touch has already been handled.
+const TOUCH_MOUSE_MS = 1000;
 // With enable3D, each item sits this much further back per item away from the centre.
 const ITEM_DEPTH_PX = 20;
 
@@ -676,6 +679,26 @@ export const Picker = polymorphicFactory<PickerFactory>((_props) => {
   // State for animation
   const [isAnimating, setIsAnimating] = useState(false);
   const animationRef = useRef<number | null>(null);
+  // Where the running animation is going (null at rest): a key pressed mid-animation steps on
+  // from there.
+  const animationTargetRef = useRef<number | null>(null);
+
+  // Stop a running animation, or a glide, where it is.
+  const stopAnimation = useCallback(() => {
+    if (animationRef.current !== null) {
+      cancelAnimationFrame(animationRef.current);
+      animationRef.current = null;
+      animationTargetRef.current = null;
+      setIsAnimating(false);
+    }
+  }, []);
+  const stopMomentum = useCallback(() => {
+    if (momentumAnimationRef.current !== null) {
+      cancelAnimationFrame(momentumAnimationRef.current);
+      momentumAnimationRef.current = null;
+      setIsMomentumScrolling(false);
+    }
+  }, []);
 
   // Notify consumers about transitions between idle and any kind of scroll activity.
   // The four boolean states (drag, momentum, wheel, animate) are unioned so a single
@@ -797,9 +820,6 @@ export const Picker = polymorphicFactory<PickerFactory>((_props) => {
   snapAndNotifyRef.current = snapAndNotify;
 
   const jumpingRef = useRef(false);
-  // Where the running animation is going (null at rest): a key pressed mid-animation steps on
-  // from there.
-  const animationTargetRef = useRef<number | null>(null);
 
   // Animate to a position. A request made while an animation runs retargets it: the wheel goes on
   // from where it is to the new target, and only the last target is snapped and notified.
@@ -826,10 +846,7 @@ export const Picker = polymorphicFactory<PickerFactory>((_props) => {
       }
 
       // Cancel any momentum scrolling
-      if (momentumAnimationRef.current !== null) {
-        cancelAnimationFrame(momentumAnimationRef.current);
-        setIsMomentumScrolling(false);
-      }
+      stopMomentum();
 
       // Set animation state
       setIsAnimating(true);
@@ -892,15 +909,18 @@ export const Picker = polymorphicFactory<PickerFactory>((_props) => {
           // Set exactly to the target position to avoid floating point issues
           setCurrentPosition(clampedTargetPosition);
 
-          // Notify via onChange
-          snapAndNotifyRef.current(Math.round(clampedTargetPosition));
+          // Notify via onChange. A target between two items is the wheel's, which snaps and
+          // notifies when it stops.
+          if (Number.isInteger(clampedTargetPosition)) {
+            snapAndNotifyRef.current(clampedTargetPosition);
+          }
         }
       };
 
       // Start animation
       animationRef.current = requestAnimationFrame(animate);
     },
-    [wraps, data.length, animationDuration]
+    [wraps, data.length, animationDuration, stopMomentum]
   );
 
   // Handle external value changes (controlled) or initial defaultValue (uncontrolled)
@@ -946,18 +966,8 @@ export const Picker = polymorphicFactory<PickerFactory>((_props) => {
         setCurrentPosition(clampedPosition);
       }
 
-      if (animationRef.current !== null) {
-        cancelAnimationFrame(animationRef.current);
-        animationRef.current = null;
-        animationTargetRef.current = null;
-        setIsAnimating(false);
-      }
-
-      if (momentumAnimationRef.current !== null) {
-        cancelAnimationFrame(momentumAnimationRef.current);
-        momentumAnimationRef.current = null;
-        setIsMomentumScrolling(false);
-      }
+      stopAnimation();
+      stopMomentum();
 
       const realIndex = Math.round(clampedPosition);
       if (realIndex >= 0 && realIndex < data.length && _value !== data[realIndex]) {
@@ -967,7 +977,7 @@ export const Picker = polymorphicFactory<PickerFactory>((_props) => {
 
     setIsDragging(false);
     prevLoopRef.current = loop;
-  }, [loop, handleChange, _value, data]);
+  }, [loop, handleChange, _value, data, stopAnimation, stopMomentum]);
 
   // Keep the item on screen in place when `data` changes around it (onLoadMore prepending items
   // at the start): shift the position by as many items as it moved, mid-drag or mid-momentum
@@ -1130,6 +1140,7 @@ export const Picker = polymorphicFactory<PickerFactory>((_props) => {
         momentumAnimationRef.current = requestAnimationFrame(momentumScroll);
       } else {
         // End of momentum, snap directly to nearest item WITHOUT animation
+        momentumAnimationRef.current = null;
         setIsMomentumScrolling(false);
 
         // Find the nearest item
@@ -1220,8 +1231,15 @@ export const Picker = polymorphicFactory<PickerFactory>((_props) => {
         )
       : visibleCount;
 
-  // The press under way: where it started, the wheel's position then, and how far it has gone.
-  const pressRef = useRef<{ point: number; position: number; travel: number } | null>(null);
+  // The press under way: where it started, the wheel's position then, how far it has gone, and
+  // whether it caught the wheel in motion.
+  const pressRef = useRef<{
+    point: number;
+    position: number;
+    travel: number;
+    caught: boolean;
+  } | null>(null);
+  const lastTouchRef = useRef(-Infinity);
 
   // How many items from the centre a point on the scroll axis is, on the wheel as drawn. With 3D an
   // item r items away sits r × ITEM_DEPTH_PX back, so the perspective draws it at
@@ -1244,26 +1262,28 @@ export const Picker = polymorphicFactory<PickerFactory>((_props) => {
     [horizontal, enable3D, perspective, itemSizePx, halfVisible]
   );
 
-  // Shared drag start logic
+  // Shared drag start logic. A press catches a wheel in motion: a running animation or a glide
+  // stops where it is, a wheel's snap still to come is dropped, and the press drags on from there.
   const startDrag = (point: number) => {
-    const isInteractionDisabled = disabled || readOnly;
-    if (isAnimating || isInteractionDisabled || isMomentumScrolling) {
+    if (disabled || readOnly) {
       return;
     }
 
-    pressRef.current = { point, position: currentPositionRef.current, travel: 0 };
-
-    // Cancel any momentum scrolling
-    if (momentumAnimationRef.current !== null) {
-      cancelAnimationFrame(momentumAnimationRef.current);
-      setIsMomentumScrolling(false);
+    const caught = animationRef.current !== null || momentumAnimationRef.current !== null;
+    stopAnimation();
+    stopMomentum();
+    if (wheelTimeoutRef.current) {
+      clearTimeout(wheelTimeoutRef.current);
+      wheelTimeoutRef.current = null;
+      setIsWheeling(false);
     }
 
+    pressRef.current = { point, position: currentPositionRef.current, travel: 0, caught };
     setIsDragging(true);
     lastPointRef.current = point;
     velocityRef.current = 0;
     lastMoveTime.current = performance.now();
-    lastMovePosition.current = currentPosition;
+    lastMovePosition.current = currentPositionRef.current;
   };
 
   // Handle mouse down event. A focusable picker lets the press focus it the browser's way, so the
@@ -1278,6 +1298,9 @@ export const Picker = polymorphicFactory<PickerFactory>((_props) => {
     if (!focusable) {
       e.preventDefault();
     }
+    if (performance.now() - lastTouchRef.current < TOUCH_MOUSE_MS) {
+      return;
+    }
     startDrag(axisPoint(e, horizontal));
   };
 
@@ -1287,6 +1310,7 @@ export const Picker = polymorphicFactory<PickerFactory>((_props) => {
 
   // Handle touch start event
   const handleTouchStart = (e: React.TouchEvent) => {
+    lastTouchRef.current = performance.now();
     startDrag(axisPoint(e.touches[0], horizontal));
   };
 
@@ -1354,12 +1378,13 @@ export const Picker = polymorphicFactory<PickerFactory>((_props) => {
 
     // A tap selects the item under the pointer, worked out from where it is drawn: with 3D the
     // items sit behind the listbox's own plane, so a click lands on the listbox, never on them.
+    // A tap that caught the wheel in motion only stops it, on the item at the centre.
     const press = pressRef.current;
     pressRef.current = null;
     if (press && press.travel < TAP_SLOP_PX) {
       velocityRef.current = 0;
       const target = Math.round(press.position + itemsFromCentre(press.point));
-      if (target !== Math.round(press.position)) {
+      if (!press.caught && target !== Math.round(press.position)) {
         animateToPosition(wraps ? target : clampIndex(target, data.length));
         return;
       }
@@ -1402,7 +1427,10 @@ export const Picker = polymorphicFactory<PickerFactory>((_props) => {
     const onMouseMove = (e: MouseEvent) => handleDragMove(axisPoint(e, horizontal));
     const onMouseUp = () => handleDragEnd();
     const onTouchMove = (e: TouchEvent) => handleDragMove(axisPoint(e.touches[0], horizontal));
-    const onTouchEnd = () => handleDragEnd();
+    const onTouchEnd = () => {
+      lastTouchRef.current = performance.now();
+      handleDragEnd();
+    };
     // The press is not cancelled (it focuses the picker), so a drag that leaves the picker would
     // select the page's text in WebKit: no selection starts while dragging.
     const onSelectStart = (e: Event) => e.preventDefault();
@@ -1428,7 +1456,7 @@ export const Picker = polymorphicFactory<PickerFactory>((_props) => {
   const wheelSnapToNearest = useCallback(() => {
     setIsWheeling(false);
 
-    let roundedPosition = Math.round(currentPositionRef.current);
+    let roundedPosition = Math.round(animationTargetRef.current ?? currentPositionRef.current);
 
     if (!wraps) {
       roundedPosition = clampIndex(roundedPosition, data.length);
@@ -1450,19 +1478,20 @@ export const Picker = polymorphicFactory<PickerFactory>((_props) => {
   // Handle wheel event
   const handleWheel = useCallback(
     (e: WheelEvent) => {
-      const isInteractionDisabled = disabled || readOnly;
-      if (isAnimating || isInteractionDisabled || isMomentumScrolling) {
+      if (disabled || readOnly) {
         return;
-      }
-
-      // Cancel any momentum scrolling
-      if (momentumAnimationRef.current !== null) {
-        cancelAnimationFrame(momentumAnimationRef.current);
-        setIsMomentumScrolling(false);
       }
 
       e.preventDefault();
       e.stopPropagation();
+
+      // A press holds the wheel: a wheel step under it is dropped, or its snap would end the drag.
+      if (isDragging) {
+        return;
+      }
+
+      // A glide stops where it is
+      stopMomentum();
 
       setIsWheeling(true);
 
@@ -1483,21 +1512,27 @@ export const Picker = polymorphicFactory<PickerFactory>((_props) => {
       }
 
       delta *= sensitivity;
+      const step = (delta / itemSizePx) * 0.08;
 
-      // Update position directly for smooth scrolling
-      setCurrentPosition((prev) => {
-        let newPosition = prev + (delta / itemSizePx) * 0.08;
+      // Like a key, a wheel step goes on from where a running animation is going.
+      if (animationTargetRef.current !== null) {
+        animateToPosition(animationTargetRef.current + step);
+      } else {
+        // Update position directly for smooth scrolling
+        setCurrentPosition((prev) => {
+          let newPosition = prev + step;
 
-        if (!wraps) {
-          if (newPosition < 0) {
-            newPosition *= 0.3;
-          } else if (newPosition > data.length - 1) {
-            newPosition = data.length - 1 + (newPosition - (data.length - 1)) * 0.3;
+          if (!wraps) {
+            if (newPosition < 0) {
+              newPosition *= 0.3;
+            } else if (newPosition > data.length - 1) {
+              newPosition = data.length - 1 + (newPosition - (data.length - 1)) * 0.3;
+            }
           }
-        }
 
-        return newPosition;
-      });
+          return newPosition;
+        });
+      }
 
       // Debounce wheel end detection
       if (wheelTimeoutRef.current) {
@@ -1521,14 +1556,15 @@ export const Picker = polymorphicFactory<PickerFactory>((_props) => {
     [
       data,
       wraps,
-      isAnimating,
       disabled,
       readOnly,
+      isDragging,
       horizontal,
       itemSizePx,
       wheelSensitivity,
-      isMomentumScrolling,
       isWindows,
+      animateToPosition,
+      stopMomentum,
     ]
   );
 
@@ -1555,14 +1591,11 @@ export const Picker = polymorphicFactory<PickerFactory>((_props) => {
       }
 
       // Cancel any momentum scrolling
-      if (momentumAnimationRef.current !== null) {
-        cancelAnimationFrame(momentumAnimationRef.current);
-        setIsMomentumScrolling(false);
-      }
+      stopMomentum();
 
       // Steps go on from where a running animation is going, so quick presses add up; a wheel
       // that loops steps round its ring, one without loop stops at its ends.
-      const from = animationTargetRef.current ?? Math.round(currentPositionRef.current);
+      const from = Math.round(animationTargetRef.current ?? currentPositionRef.current);
       const stepTo = (step: number) => {
         e.preventDefault();
         animateToPosition(wraps ? from + step : clampIndex(from + step, data.length));
@@ -1595,7 +1628,7 @@ export const Picker = polymorphicFactory<PickerFactory>((_props) => {
           break;
       }
     },
-    [data.length, wraps, disabled, readOnly, horizontal, animateToPosition]
+    [data.length, wraps, disabled, readOnly, horizontal, animateToPosition, stopMomentum]
   );
 
   // Handle focus
