@@ -1179,6 +1179,45 @@ describe('Picker', () => {
       expect(touchAction({ readOnly: true, orientation: 'horizontal' })).toBe('');
     });
 
+    // Fewer than two items have nothing to turn: a picker still loading its data, or left with one
+    // item, leaves every swipe to the page and takes no press as a drag.
+    it.each([
+      ['no items', [] as string[]],
+      ['one item', ['Apple']],
+    ])('leaves the swipe to the page with %s', (_, data) => {
+      const { container } = render(<Picker data={data} />);
+      const listbox = container.querySelector<HTMLElement>('[role="listbox"]')!;
+      expect(listbox.style.touchAction).toBe('');
+      expect(listbox.style.cursor).toBe('default');
+      fireEvent.touchStart(listbox, { touches: [{ clientX: 90, clientY: 100 }] });
+      expect(listbox.style.cursor).toBe('default');
+      fireEvent.touchEnd(window);
+      fireEvent.mouseDown(listbox, { clientY: 100 });
+      expect(listbox.style.cursor).toBe('default');
+      fireEvent.mouseUp(window);
+    });
+
+    it('takes the swipe again once the data has two items', () => {
+      function Loading() {
+        const [data, setData] = React.useState(['Apple']);
+        return (
+          <>
+            <Picker data={data} />
+            <button type="button" onClick={() => setData(['Apple', 'Banana'])}>
+              load
+            </button>
+          </>
+        );
+      }
+      const { container, getByRole } = render(<Loading />);
+      const listbox = container.querySelector<HTMLElement>('[role="listbox"]')!;
+      fireEvent.click(getByRole('button', { name: 'load' }));
+      expect(listbox.style.touchAction).toBe('pan-x');
+      fireEvent.mouseDown(listbox, { clientY: 100 });
+      expect(listbox.style.cursor).toBe('grabbing');
+      fireEvent.mouseUp(window);
+    });
+
     it('drags only with the primary button', () => {
       const { container } = render(<Picker data={sampleData} />);
       const listbox = container.querySelector<HTMLElement>('[role="listbox"]')!;
