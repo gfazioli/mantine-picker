@@ -1403,6 +1403,11 @@ export const Picker = polymorphicFactory<PickerFactory>((_props) => {
           Math.abs(point - pressRef.current.point)
         );
       }
+      // Fewer than two items: the press only counts its travel, so a tap still selects. The wheel
+      // does not move, and with no touch-action a swipe is the page's alone.
+      if (!turnable) {
+        return;
+      }
 
       // The position and the velocity are computed here, from the latest position, not in a
       // state updater: React.StrictMode calls an updater twice, and the second call would read the
@@ -1419,7 +1424,7 @@ export const Picker = polymorphicFactory<PickerFactory>((_props) => {
 
       lastPointRef.current = point;
     },
-    [isDragging, disabled, readOnly, itemSizePx, clampPosition]
+    [isDragging, disabled, readOnly, turnable, itemSizePx, clampPosition]
   );
 
   // Shared drag end logic (fix #3: eliminates mouse/touch duplication)
@@ -1443,6 +1448,9 @@ export const Picker = polymorphicFactory<PickerFactory>((_props) => {
         animateToPosition(target);
         return;
       }
+    } else if (!turnable) {
+      // Fewer than two items: a press past the slop was the page's swipe, and selects nothing.
+      return;
     }
 
     // The velocity is the last move's: a pointer that has been still since has none left.
@@ -1469,6 +1477,7 @@ export const Picker = polymorphicFactory<PickerFactory>((_props) => {
     isDragging,
     disabled,
     readOnly,
+    turnable,
     wraps,
     data.length,
     applyMomentum,
@@ -1950,9 +1959,9 @@ export const Picker = polymorphicFactory<PickerFactory>((_props) => {
                 WebkitUserSelect: 'none',
               },
             })}
-            onMouseDown={turnable ? handleMouseDown : undefined}
+            onMouseDown={disabled || readOnly ? undefined : handleMouseDown}
             onDragStart={preventNativeDrag}
-            onTouchStart={turnable ? handleTouchStart : undefined}
+            onTouchStart={disabled || readOnly ? undefined : handleTouchStart}
             onKeyDown={disabled || readOnly ? undefined : handleKeyDown}
             onFocus={handleFocus}
             onBlur={handleBlur}

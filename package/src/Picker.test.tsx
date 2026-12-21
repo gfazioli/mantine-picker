@@ -1337,6 +1337,72 @@ describe('Picker', () => {
       fireEvent.mouseUp(window);
     });
 
+    // A single item still takes a tap, by mouse or finger, and selects it; the press only counts
+    // its travel, so a swipe past the slop moves nothing and selects nothing, it is the page's.
+    describe('a single item', () => {
+      beforeEach(() => {
+        jest.useFakeTimers();
+      });
+
+      afterEach(() => {
+        jest.useRealTimers();
+      });
+
+      const settle = () => {
+        for (let i = 0; i < 30; i++) {
+          act(() => {
+            jest.advanceTimersByTime(16);
+          });
+        }
+      };
+
+      it('selects the only item on a mouse tap, no value yet', () => {
+        const onChange = jest.fn();
+        const { container } = render(<Picker data={['Only']} onChange={onChange} />);
+        const listbox = container.querySelector<HTMLElement>('[role="listbox"]')!;
+        fireEvent.mouseDown(listbox, { clientY: 0 });
+        fireEvent.mouseUp(window, { clientY: 0 });
+        settle();
+        expect(onChange.mock.calls).toEqual([['Only']]);
+      });
+
+      it('selects the only item on a touch tap, no value yet', () => {
+        const onChange = jest.fn();
+        const { container } = render(<Picker data={['Only']} onChange={onChange} />);
+        const listbox = container.querySelector<HTMLElement>('[role="listbox"]')!;
+        fireEvent.touchStart(listbox, { touches: [{ clientX: 0, clientY: 0 }] });
+        fireEvent.touchEnd(window, { touches: [] });
+        settle();
+        expect(onChange.mock.calls).toEqual([['Only']]);
+      });
+
+      it('moves nothing and selects nothing on a swipe past the slop', () => {
+        const onChange = jest.fn();
+        const { container } = render(<Picker data={['Only']} onChange={onChange} />);
+        const listbox = container.querySelector<HTMLElement>('[role="listbox"]')!;
+        const option = listbox.querySelector<HTMLElement>('[role="option"]')!;
+        const before = option.style.transform;
+        fireEvent.touchStart(listbox, { touches: [{ clientX: 0, clientY: 100 }] });
+        act(() => {
+          jest.advanceTimersByTime(16);
+        });
+        fireEvent.touchMove(window, { touches: [{ clientX: 0, clientY: 40 }] });
+        expect(option.style.transform).toBe(before);
+        fireEvent.touchEnd(window, { touches: [] });
+        settle();
+        expect(option.style.transform).toBe(before);
+        expect(onChange).not.toHaveBeenCalled();
+      });
+
+      it.each([0, 1])('cancels the press with focusable={false} and %i items', (count) => {
+        const { container } = render(<Picker data={['Only'].slice(0, count)} focusable={false} />);
+        const listbox = container.querySelector<HTMLElement>('[role="listbox"]')!;
+        const notCancelled = fireEvent.mouseDown(listbox, { clientY: 0 });
+        fireEvent.mouseUp(window, { clientY: 0 });
+        expect(notCancelled).toBe(false);
+      });
+    });
+
     // The same with a mouse: the wheel's scroll and preventPageScroll's lock are the page's.
     it.each([
       ['no items', [] as string[]],
