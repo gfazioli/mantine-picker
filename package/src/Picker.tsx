@@ -1144,14 +1144,19 @@ export const Picker = polymorphicFactory<PickerFactory>((_props) => {
     lastMovePosition.current = currentPosition;
   };
 
-  // Handle mouse down event. preventDefault keeps the press from selecting text, and with it the
-  // browser's own focus on press, so the picker takes focus itself: the arrow keys work after a drag.
-  const handleMouseDown = (e: React.MouseEvent<HTMLDivElement>) => {
-    e.preventDefault();
-    if (focusable) {
-      e.currentTarget.focus({ preventScroll: true });
+  // Handle mouse down event. A focusable picker lets the press focus it the browser's way, so the
+  // arrow keys work after a drag and no keyboard focus ring appears (a focus() from script would
+  // draw one); the container's inline user-select and onDragStart keep text and images from
+  // selecting or dragging. With focusable={false} the press is cancelled so it never takes focus.
+  const handleMouseDown = (e: React.MouseEvent) => {
+    if (!focusable) {
+      e.preventDefault();
     }
     startDrag(axisPoint(e, horizontal));
+  };
+
+  const preventNativeDrag = (e: React.DragEvent) => {
+    e.preventDefault();
   };
 
   // Handle touch start event
@@ -1251,12 +1256,16 @@ export const Picker = polymorphicFactory<PickerFactory>((_props) => {
     const onMouseUp = () => handleDragEnd();
     const onTouchMove = (e: TouchEvent) => handleDragMove(axisPoint(e.touches[0], horizontal));
     const onTouchEnd = () => handleDragEnd();
+    // The press is not cancelled (it focuses the picker), so a drag that leaves the picker would
+    // select the page's text in WebKit: no selection starts while dragging.
+    const onSelectStart = (e: Event) => e.preventDefault();
 
     if (isDragging) {
       window.addEventListener('mousemove', onMouseMove, { passive: false });
       window.addEventListener('mouseup', onMouseUp);
       window.addEventListener('touchmove', onTouchMove, { passive: false });
       window.addEventListener('touchend', onTouchEnd);
+      document.addEventListener('selectstart', onSelectStart);
     }
 
     return () => {
@@ -1264,6 +1273,7 @@ export const Picker = polymorphicFactory<PickerFactory>((_props) => {
       window.removeEventListener('mouseup', onMouseUp);
       window.removeEventListener('touchmove', onTouchMove);
       window.removeEventListener('touchend', onTouchEnd);
+      document.removeEventListener('selectstart', onSelectStart);
     };
   }, [isDragging, horizontal, handleDragMove, handleDragEnd]);
 
@@ -1717,9 +1727,12 @@ export const Picker = polymorphicFactory<PickerFactory>((_props) => {
                       : 'grab',
                 perspective: enable3D ? `${perspective}px` : undefined,
                 transformStyle: enable3D ? 'preserve-3d' : undefined,
+                userSelect: 'none',
+                WebkitUserSelect: 'none',
               },
             })}
             onMouseDown={disabled || readOnly ? undefined : handleMouseDown}
+            onDragStart={preventNativeDrag}
             onTouchStart={disabled || readOnly ? undefined : handleTouchStart}
             onKeyDown={disabled || readOnly ? undefined : handleKeyDown}
             onFocus={handleFocus}
