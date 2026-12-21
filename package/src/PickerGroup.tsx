@@ -143,9 +143,14 @@ export const PickerGroup = factory<PickerGroupFactory>((_props) => {
   const ownRef = useRef<PickerGroupValue>({});
 
   const onPickerChange = useCallback((name: string, pickerValue: unknown) => {
+    // An undefined entry (a column whose data was empty when another changed) does not hide
+    // what that column shows now.
+    const named = Object.fromEntries(
+      Object.entries(latestValueRef.current).filter(([, entry]) => entry !== undefined)
+    );
     const next = {
       ...shownRef.current,
-      ...latestValueRef.current,
+      ...named,
       ...ownRef.current,
       [name]: pickerValue,
     };
