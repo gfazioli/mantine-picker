@@ -516,4 +516,145 @@ describe('Picker', () => {
       expect(onChange).toHaveBeenLastCalledWith('Cherry');
     });
   });
+
+  describe('Picker.Group (#19)', () => {
+    const hours = ['08', '09', '10', '11'];
+    const minutes = ['00', '15', '30', '45'];
+
+    const listboxes = (container: HTMLElement) =>
+      Array.from(container.querySelectorAll<HTMLElement>('[role="listbox"]'));
+
+    const selected = (listbox: HTMLElement) =>
+      listbox.querySelector('[data-selected]')?.textContent ?? null;
+
+    const press = (listbox: HTMLElement, key: string) => {
+      fireEvent.keyDown(listbox, { key });
+      act(() => {
+        jest.advanceTimersByTime(1000);
+      });
+    };
+
+    beforeEach(() => {
+      jest.useFakeTimers();
+    });
+
+    afterEach(() => {
+      jest.useRealTimers();
+    });
+
+    it('is attached as a static component', () => {
+      expect(Picker.Group).toBeDefined();
+      expect(Picker.Group.displayName).toBe('PickerGroup');
+    });
+
+    it('renders its columns with a separator between each pair', () => {
+      const { container } = render(
+        <Picker.Group separator=":">
+          <Picker name="hours" data={hours} />
+          <Picker name="minutes" data={minutes} />
+          <Picker name="seconds" data={minutes} />
+        </Picker.Group>
+      );
+      expect(container.querySelector('.mantine-PickerGroup-root')).toHaveAttribute('role', 'group');
+      expect(listboxes(container)).toHaveLength(3);
+      const separators = container.querySelectorAll('.mantine-PickerGroup-separator');
+      expect(separators).toHaveLength(2);
+      expect(separators[0]).toHaveTextContent(':');
+    });
+
+    it('passes shared props to every column, a column prop winning', () => {
+      const { container } = render(
+        <Picker.Group itemHeight={50} orientation="horizontal">
+          <Picker name="hours" data={hours} />
+          <Picker name="minutes" data={minutes} itemHeight={30} />
+        </Picker.Group>
+      );
+      const css = inlineStyles(container);
+      expect(css).toContain('--picker-item-height: 50px');
+      expect(css).toContain('--picker-item-height: 30px');
+      const roots = container.querySelectorAll('.mantine-Picker-root');
+      roots.forEach((root) => expect(root).toHaveAttribute('data-orientation', 'horizontal'));
+      expect(container.querySelector('.mantine-PickerGroup-root')).toHaveAttribute(
+        'data-orientation',
+        'horizontal'
+      );
+    });
+
+    it('starts from defaultValue and reports every column on change', () => {
+      const onChange = jest.fn();
+      const { container } = render(
+        <Picker.Group
+          defaultValue={{ hours: '10', minutes: '30' }}
+          loop={false}
+          onChange={onChange}
+        >
+          <Picker name="hours" data={hours} />
+          <Picker name="minutes" data={minutes} />
+        </Picker.Group>
+      );
+      const [hoursBox, minutesBox] = listboxes(container);
+      expect(selected(hoursBox)).toBe('10');
+      expect(selected(minutesBox)).toBe('30');
+
+      press(minutesBox, 'ArrowDown');
+      expect(onChange).toHaveBeenLastCalledWith({ hours: '10', minutes: '45' });
+      expect(selected(minutesBox)).toBe('45');
+    });
+
+    it('includes the item an untouched column shows', () => {
+      const onChange = jest.fn();
+      const { container } = render(
+        <Picker.Group loop={false} onChange={onChange}>
+          <Picker name="hours" data={hours} />
+          <Picker name="minutes" data={minutes} defaultValue="15" />
+        </Picker.Group>
+      );
+      press(listboxes(container)[0], 'ArrowDown');
+      expect(onChange).toHaveBeenLastCalledWith({ hours: '09', minutes: '15' });
+    });
+
+    it('follows a controlled value and calls each column onChange too', () => {
+      const columnChange = jest.fn();
+      function Controlled() {
+        const [value, setValue] = React.useState<Record<string, string>>({
+          hours: '08',
+          minutes: '00',
+        });
+        return (
+          <>
+            <Picker.Group value={value} onChange={setValue} loop={false} animate={false}>
+              <Picker name="hours" data={hours} onChange={columnChange} />
+              <Picker name="minutes" data={minutes} />
+            </Picker.Group>
+            <button type="button" onClick={() => setValue({ hours: '11', minutes: '45' })}>
+              set
+            </button>
+          </>
+        );
+      }
+      const { container, getByRole } = render(<Controlled />);
+      const [hoursBox, minutesBox] = listboxes(container);
+      expect(selected(hoursBox)).toBe('08');
+
+      press(hoursBox, 'ArrowDown');
+      expect(columnChange).toHaveBeenLastCalledWith('09');
+      expect(selected(hoursBox)).toBe('09');
+
+      fireEvent.click(getByRole('button', { name: 'set' }));
+      act(() => {
+        jest.advanceTimersByTime(1000);
+      });
+      expect(selected(hoursBox)).toBe('11');
+      expect(selected(minutesBox)).toBe('45');
+    });
+
+    it('leaves a column with its own value alone', () => {
+      const { container } = render(
+        <Picker.Group value={{ hours: '08' }}>
+          <Picker name="hours" data={hours} value="11" />
+        </Picker.Group>
+      );
+      expect(selected(listboxes(container)[0])).toBe('11');
+    });
+  });
 });

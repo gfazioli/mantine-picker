@@ -1,0 +1,206 @@
+import {
+  Box,
+  createVarsResolver,
+  factory,
+  getSpacing,
+  Text,
+  useProps,
+  useStyles,
+  type BoxProps,
+  type ElementProps,
+  type Factory,
+  type MantineSpacing,
+  type StylesApiProps,
+} from '@mantine/core';
+import { useUncontrolled } from '@mantine/hooks';
+import React, { useCallback, useMemo, useRef } from 'react';
+import {
+  PICKER_GROUP_SHARED_PROPS,
+  PickerGroupContext,
+  type PickerGroupContextValue,
+  type PickerGroupSharedProps,
+  type PickerGroupValue,
+} from './PickerGroup.context';
+import classes from './PickerGroup.module.css';
+
+export type PickerGroupStylesNames = 'root' | 'separator';
+
+export type PickerGroupCssVariables = {
+  root: '--picker-group-gap';
+};
+
+export interface PickerGroupProps
+  extends
+    BoxProps,
+    PickerGroupSharedProps,
+    StylesApiProps<PickerGroupFactory>,
+    ElementProps<'div', 'onChange' | 'defaultValue'> {
+  /** Value of every named Picker, keyed by its `name` (controlled mode) */
+  value?: PickerGroupValue;
+
+  /** Initial value of the named Pickers, keyed by `name` (uncontrolled mode) */
+  defaultValue?: PickerGroupValue;
+
+  /** Called with the value of every named Picker when any of them changes */
+  onChange?: (value: PickerGroupValue) => void;
+
+  /** Content rendered between the columns, e.g. `":"` for a time picker */
+  separator?: React.ReactNode;
+
+  /** Space between the columns, a theme spacing key or any CSS value, `'xs'` by default */
+  gap?: MantineSpacing;
+
+  /** The Pickers, each with a `name`, and anything else to lay out between them */
+  children?: React.ReactNode;
+}
+
+export type PickerGroupFactory = Factory<{
+  props: PickerGroupProps;
+  ref: HTMLDivElement;
+  stylesNames: PickerGroupStylesNames;
+  vars: PickerGroupCssVariables;
+}>;
+
+const defaultProps: Partial<PickerGroupProps> = {
+  gap: 'xs',
+};
+
+const varsResolver = createVarsResolver<PickerGroupFactory>((_, { gap }) => ({
+  root: { '--picker-group-gap': getSpacing(gap) },
+}));
+
+const SHARED = new Set<string>(PICKER_GROUP_SHARED_PROPS);
+
+/**
+ * Picker.Group
+ *
+ * Lays several Pickers out as the columns of one control (hours and minutes, a date) and joins
+ * their selections into one value keyed by each Picker's `name`. Shared props reach every
+ * column; a column's own prop wins.
+ */
+export const PickerGroup = factory<PickerGroupFactory>((_props) => {
+  const props = useProps('PickerGroup', defaultProps, _props);
+  const {
+    value,
+    defaultValue,
+    onChange,
+    separator,
+    gap,
+    children,
+    classNames,
+    className,
+    style,
+    styles,
+    unstyled,
+    vars,
+    ...rest
+  } = props;
+
+  const getStyles = useStyles<PickerGroupFactory>({
+    name: 'PickerGroup',
+    classes,
+    props,
+    className,
+    style,
+    classNames,
+    styles,
+    unstyled,
+    vars,
+    varsResolver,
+  });
+
+  // Split the shared Picker props from what goes on the root element.
+  const sharedProps: Record<string, unknown> = {};
+  const others: Record<string, unknown> = {};
+  for (const [key, propValue] of Object.entries(rest)) {
+    if (SHARED.has(key)) {
+      if (propValue !== undefined) {
+        sharedProps[key] = propValue;
+      }
+    } else {
+      others[key] = propValue;
+    }
+  }
+  const sharedKey = JSON.stringify(sharedProps);
+
+  const [groupValue, setGroupValue] = useUncontrolled<PickerGroupValue>({
+    value,
+    defaultValue,
+    finalValue: {},
+    onChange,
+  });
+
+  // The value as of the last change, so two columns changing in one tick both land; the
+  // setter through a ref, since useUncontrolled returns a new one on every render.
+  const latestValueRef = useRef(groupValue);
+  latestValueRef.current = groupValue;
+  const setGroupValueRef = useRef(setGroupValue);
+  setGroupValueRef.current = setGroupValue;
+
+  // What each named column shows, for the columns the value does not name yet.
+  const shownRef = useRef<PickerGroupValue>({});
+
+  const onPickerChange = useCallback((name: string, pickerValue: unknown) => {
+    const next = { ...shownRef.current, ...latestValueRef.current, [name]: pickerValue };
+    latestValueRef.current = next;
+    setGroupValueRef.current(next);
+  }, []);
+
+  const registerPicker = useCallback((name: string, shown: unknown) => {
+    shownRef.current[name] = shown;
+  }, []);
+
+  const unregisterPicker = useCallback((name: string) => {
+    delete shownRef.current[name];
+  }, []);
+
+  const context = useMemo<PickerGroupContextValue>(
+    () => ({
+      value: groupValue,
+      sharedProps: sharedProps as Partial<PickerGroupSharedProps>,
+      onPickerChange,
+      registerPicker,
+      unregisterPicker,
+    }),
+    // sharedKey stands for sharedProps, a new object on every render
+    // oxlint-disable-next-line react-hooks/exhaustive-deps
+    [groupValue, sharedKey, onPickerChange, registerPicker, unregisterPicker]
+  );
+
+  const columns = React.Children.toArray(children);
+  const content =
+    separator === undefined || separator === null || separator === false
+      ? columns
+      : columns.flatMap((column, index) =>
+          index === 0
+            ? [column]
+            : [
+                <Text
+                  key={`picker-group-separator-${index}`}
+                  span
+                  size={sharedProps.size as PickerGroupSharedProps['size']}
+                  aria-hidden
+                  {...getStyles('separator')}
+                >
+                  {separator}
+                </Text>,
+                column,
+              ]
+        );
+
+  return (
+    <PickerGroupContext.Provider value={context}>
+      <Box
+        role="group"
+        {...getStyles('root')}
+        {...others}
+        data-orientation={sharedProps.orientation === 'horizontal' ? 'horizontal' : 'vertical'}
+      >
+        {content}
+      </Box>
+    </PickerGroupContext.Provider>
+  );
+});
+
+PickerGroup.classes = classes;
+PickerGroup.displayName = 'PickerGroup';
