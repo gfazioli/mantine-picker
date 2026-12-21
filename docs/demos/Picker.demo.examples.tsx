@@ -111,23 +111,23 @@ export const counter: MantineDemo = {
 function TimePicker() {
   // Reads the clock: render after mount, so the server's HTML matches the browser's.
   const mounted = useMounted();
-  const initialHour12 = +(new Date().getHours() as number) % 12;
+  // The wheels hold two-digit strings: the initial values must be the same items.
+  const pad = (n: number) => (n < 10 ? `0${n}` : `${n}`);
+  const now = new Date();
 
-  const [hours24, setHours24] = useState<string | number>(new Date().getHours().toString());
-  const [hours12, setHours12] = useState<string | number>(
-    initialHour12 < 10 ? `0${initialHour12}` : `${initialHour12}`
-  );
-  const [minutes24, setMinutes24] = useState<string | number>(new Date().getMinutes());
-  const [minutes12, setMinutes12] = useState<string | number>(new Date().getMinutes());
-  const [amPm, setAmPm] = useState<string | number>(new Date().getHours() >= 12 ? 'pm' : 'am');
+  const [hours24, setHours24] = useState<string | number>(pad(now.getHours()));
+  const [hours12, setHours12] = useState<string | number>(pad(now.getHours() % 12));
+  const [minutes24, setMinutes24] = useState<string | number>(pad(now.getMinutes()));
+  const [minutes12, setMinutes12] = useState<string | number>(pad(now.getMinutes()));
+  const [amPm, setAmPm] = useState<string | number>(now.getHours() >= 12 ? 'pm' : 'am');
 
   if (!mounted) {
     return <Box h={200} />;
   }
 
-  const hours24Data = Array.from({ length: 24 }, (_, i) => (i < 10 ? `0${i}` : `${i}`));
-  const hours12Data = Array.from({ length: 12 }, (_, i) => (i < 10 ? `0${i}` : `${i}`));
-  const minutesData = Array.from({ length: 60 }, (_, i) => (i < 10 ? `0${i}` : i));
+  const hours24Data = Array.from({ length: 24 }, (_, i) => pad(i));
+  const hours12Data = Array.from({ length: 12 }, (_, i) => pad(i));
+  const minutesData = Array.from({ length: 60 }, (_, i) => pad(i));
 
   const pickerProps: Omit<PickerProps, 'data'> = {
     w: 50,
@@ -207,23 +207,23 @@ import { useMounted } from '@mantine/hooks';
 function Demo() {
   // Reads the clock: render after mount, so the server's HTML matches the browser's.
   const mounted = useMounted();
-  const initialHour12 = +(new Date().getHours() as number) % 12;
+  // The wheels hold two-digit strings: the initial values must be the same items.
+  const pad = (n: number) => (n < 10 ? \`0$\{n}\` : \`$\{n}\`);
+  const now = new Date();
 
-  const [hours24, setHours24] = useState<string | number>(new Date().getHours().toString());
-  const [hours12, setHours12] = useState<string | number>(
-    initialHour12 < 10 ? \`0$\{initialHour12}\` : \`$\{initialHour12}\`
-  );
-  const [minutes24, setMinutes24] = useState<string | number>(new Date().getMinutes());
-  const [minutes12, setMinutes12] = useState<string | number>(new Date().getMinutes());
-  const [amPm, setAmPm] = useState<string | number>(new Date().getHours() >= 12 ? 'pm' : 'am');
+  const [hours24, setHours24] = useState<string | number>(pad(now.getHours()));
+  const [hours12, setHours12] = useState<string | number>(pad(now.getHours() % 12));
+  const [minutes24, setMinutes24] = useState<string | number>(pad(now.getMinutes()));
+  const [minutes12, setMinutes12] = useState<string | number>(pad(now.getMinutes()));
+  const [amPm, setAmPm] = useState<string | number>(now.getHours() >= 12 ? 'pm' : 'am');
 
   if (!mounted) {
     return <Box h={200} />;
   }
 
-  const hours24Data = Array.from({ length: 24 }, (_, i) => (i < 10 ? \`0$\{i}\` : \`$\{i}\`));
-  const hours12Data = Array.from({ length: 12 }, (_, i) => (i < 10 ? \`0$\{i}\` : \`$\{i}\`));
-  const minutesData = Array.from({ length: 60 }, (_, i) => (i < 10 ? \`0$\{i}\` : i));
+  const hours24Data = Array.from({ length: 24 }, (_, i) => pad(i));
+  const hours12Data = Array.from({ length: 12 }, (_, i) => pad(i));
+  const minutesData = Array.from({ length: 60 }, (_, i) => pad(i));
 
   const pickerProps: Omit<PickerProps, 'data'> = {
     w: 50,
