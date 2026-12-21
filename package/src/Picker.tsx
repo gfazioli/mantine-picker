@@ -1067,13 +1067,15 @@ export const Picker = polymorphicFactory<PickerFactory>((_props) => {
   // value on the ring it is on, or the item on screen becomes the value. A gesture in progress
   // ends on the new data by itself, and a value that changed in this same render is the value
   // effect's to show.
-  // The press under way: where it started, the wheel's position then, how far it has gone, and
-  // whether it caught the wheel in motion.
+  // The press under way: where it started, the wheel's position then, how far it has gone,
+  // whether it caught the wheel in motion, and whether the wheel could turn when it started (two
+  // items or more), which holds for the whole press however the data changes under it.
   const pressRef = useRef<{
     point: number;
     position: number;
     travel: number;
     caught: boolean;
+    turns: boolean;
   } | null>(null);
 
   const prevDataRef = useRef(data);
@@ -1364,7 +1366,13 @@ export const Picker = polymorphicFactory<PickerFactory>((_props) => {
       setIsWheeling(false);
     }
 
-    pressRef.current = { point, position: currentPositionRef.current, travel: 0, caught };
+    pressRef.current = {
+      point,
+      position: currentPositionRef.current,
+      travel: 0,
+      caught,
+      turns: data.length > 1,
+    };
     setIsDragging(true);
     lastPointRef.current = point;
     velocityRef.current = 0;
@@ -1433,9 +1441,9 @@ export const Picker = polymorphicFactory<PickerFactory>((_props) => {
           Math.abs(point - pressRef.current.point)
         );
       }
-      // Fewer than two items: the press only counts its travel, so a tap still selects. The wheel
-      // does not move, and with no touch-action a swipe is the page's alone.
-      if (!turnable) {
+      // A press that started on fewer than two items only counts its travel, so a tap still
+      // selects. The wheel does not move, and with no touch-action a swipe is the page's alone.
+      if (pressRef.current && !pressRef.current.turns) {
         return;
       }
 
@@ -1454,7 +1462,7 @@ export const Picker = polymorphicFactory<PickerFactory>((_props) => {
 
       lastPointRef.current = point;
     },
-    [isDragging, disabled, readOnly, turnable, itemSizePx, clampPosition]
+    [isDragging, disabled, readOnly, itemSizePx, clampPosition]
   );
 
   // Shared drag end logic (fix #3: eliminates mouse/touch duplication)
@@ -1478,8 +1486,9 @@ export const Picker = polymorphicFactory<PickerFactory>((_props) => {
         animateToPosition(target);
         return;
       }
-    } else if (!turnable) {
-      // Fewer than two items: a press past the slop was the page's swipe, and selects nothing.
+    } else if (press && !press.turns) {
+      // A press that started on fewer than two items and went past the slop was the page's swipe,
+      // and selects nothing.
       return;
     }
 
@@ -1507,7 +1516,6 @@ export const Picker = polymorphicFactory<PickerFactory>((_props) => {
     isDragging,
     disabled,
     readOnly,
-    turnable,
     wraps,
     data.length,
     applyMomentum,
