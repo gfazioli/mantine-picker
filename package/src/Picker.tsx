@@ -623,6 +623,8 @@ export const Picker = polymorphicFactory<PickerFactory>((_props) => {
   // Fewer than two items have nothing to turn: a picker still loading its data, or left with one
   // item, takes no press as a drag and leaves every swipe and mouse wheel to the page.
   const turnable = !disabled && !readOnly && data.length > 1;
+  // In the tab order, and focused by a press; otherwise no press moves the focus.
+  const takesFocus = focusable && !disabled && !readOnly;
   const prevValueRef = useRef<typeof _value>(_value);
   // The value as of the latest render, for the loops and timers that snap after it changed.
   const valueRef = useRef<typeof _value>(_value);
@@ -1383,14 +1385,16 @@ export const Picker = polymorphicFactory<PickerFactory>((_props) => {
   // Handle mouse down event. A focusable picker lets the press focus it the browser's way, so the
   // arrow keys work after a drag and no keyboard focus ring appears (a focus() from script would
   // draw one); the container's inline user-select and onDragStart keep text and images from
-  // selecting or dragging. With focusable={false} the press is cancelled so it never takes focus.
+  // selecting or dragging. A picker out of the tab order (focusable={false}, disabled, readOnly)
+  // cancels every press, with any button, so the press neither focuses it nor blurs what has the
+  // focus (a dropdown's input, say), which dropping its tabindex would not prevent.
   const handleMouseDown = (e: React.MouseEvent) => {
+    if (!takesFocus) {
+      e.preventDefault();
+    }
     // Only the primary button drags: a right click's mouseup can be swallowed by the context menu.
     if (e.button !== 0) {
       return;
-    }
-    if (!focusable) {
-      e.preventDefault();
     }
     if (performance.now() - lastTouchRef.current < TOUCH_MOUSE_MS) {
       return;
@@ -1997,13 +2001,13 @@ export const Picker = polymorphicFactory<PickerFactory>((_props) => {
                 WebkitUserSelect: 'none',
               },
             })}
-            onMouseDown={disabled || readOnly ? undefined : handleMouseDown}
+            onMouseDown={handleMouseDown}
             onDragStart={preventNativeDrag}
             onTouchStart={disabled || readOnly ? undefined : handleTouchStart}
             onKeyDown={disabled || readOnly ? undefined : handleKeyDown}
             onFocus={handleFocus}
             onBlur={handleBlur}
-            tabIndex={disabled || readOnly || !focusable ? -1 : 0}
+            tabIndex={takesFocus ? 0 : -1}
             role="listbox"
             aria-orientation={horizontal ? 'horizontal' : 'vertical'}
             aria-activedescendant={id && data.length > 0 ? `${id}-item-${centredIndex}` : undefined}
