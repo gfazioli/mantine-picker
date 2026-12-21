@@ -1,6 +1,6 @@
 import { Picker, PickerProps } from '@gfazioli/mantine-picker';
-import { Button, Group, Stack, Text } from '@mantine/core';
-import { useInterval } from '@mantine/hooks';
+import { Box, Button, Group, Stack, Text } from '@mantine/core';
+import { useInterval, useMounted } from '@mantine/hooks';
 import { MantineDemo } from '@mantinex/demo';
 import { useState } from 'react';
 
@@ -51,7 +51,7 @@ function Demo() {
 
 const code = `
 import { useState } from 'react';
-import { Picker } from '@gfazioli/mantine-picker';
+import { Picker, PickerProps } from '@gfazioli/mantine-picker';
 import { Button, Group, Stack } from '@mantine/core';
 import { useInterval } from '@mantine/hooks';
 
@@ -109,6 +109,8 @@ export const counter: MantineDemo = {
 };
 
 function TimePicker() {
+  // Reads the clock: render after mount, so the server's HTML matches the browser's.
+  const mounted = useMounted();
   const initialHour12 = +(new Date().getHours() as number) % 12;
 
   const [hours24, setHours24] = useState<string | number>(new Date().getHours().toString());
@@ -118,6 +120,10 @@ function TimePicker() {
   const [minutes24, setMinutes24] = useState<string | number>(new Date().getMinutes());
   const [minutes12, setMinutes12] = useState<string | number>(new Date().getMinutes());
   const [amPm, setAmPm] = useState<string | number>(new Date().getHours() >= 12 ? 'pm' : 'am');
+
+  if (!mounted) {
+    return <Box h={200} />;
+  }
 
   const hours24Data = Array.from({ length: 24 }, (_, i) => (i < 10 ? `0${i}` : `${i}`));
   const hours12Data = Array.from({ length: 12 }, (_, i) => (i < 10 ? `0${i}` : `${i}`));
@@ -194,19 +200,26 @@ function TimePicker() {
 
 const timePickerCode = `
 import { useState } from 'react';
-import { Picker } from '@gfazioli/mantine-picker';
-import { Group, Stack, Text } from '@mantine/core';
+import { Picker, PickerProps } from '@gfazioli/mantine-picker';
+import { Box, Group, Stack, Text } from '@mantine/core';
+import { useMounted } from '@mantine/hooks';
 
 function Demo() {
+  // Reads the clock: render after mount, so the server's HTML matches the browser's.
+  const mounted = useMounted();
   const initialHour12 = +(new Date().getHours() as number) % 12;
 
-  const [hours24, setHours24] = useState(new Date().getHours().toString());
-  const [hours12, setHours12] = useState(
+  const [hours24, setHours24] = useState<string | number>(new Date().getHours().toString());
+  const [hours12, setHours12] = useState<string | number>(
     initialHour12 < 10 ? \`0$\{initialHour12}\` : \`$\{initialHour12}\`
   );
-  const [minutes24, setMinutes24] = useState(new Date().getMinutes());
-  const [minutes12, setMinutes12] = useState(new Date().getMinutes());
-  const [amPm, setAmPm] = useState(new Date().getHours() >= 12 ? 'pm' : 'am');
+  const [minutes24, setMinutes24] = useState<string | number>(new Date().getMinutes());
+  const [minutes12, setMinutes12] = useState<string | number>(new Date().getMinutes());
+  const [amPm, setAmPm] = useState<string | number>(new Date().getHours() >= 12 ? 'pm' : 'am');
+
+  if (!mounted) {
+    return <Box h={200} />;
+  }
 
   const hours24Data = Array.from({ length: 24 }, (_, i) => (i < 10 ? \`0$\{i}\` : \`$\{i}\`));
   const hours12Data = Array.from({ length: 12 }, (_, i) => (i < 10 ? \`0$\{i}\` : \`$\{i}\`));
@@ -218,9 +231,10 @@ function Demo() {
     withHighlight: false,
     loop: true,
     maxRotation: 90,
-    itemHeight: 30,
+    itemHeight: 32,
     visibleItems: 5,
     withMask: false,
+    cylinderRadius: 3,
   };
 
   return (
@@ -289,6 +303,8 @@ export const timePicker: MantineDemo = {
 };
 
 function DatePicker() {
+  // Reads the clock: render after mount, so the server's HTML matches the browser's.
+  const mounted = useMounted();
   const days = Array.from({ length: 31 }, (_, i) => (i < 9 ? `0${i + 1}` : `${i + 1}`));
   const months = [
     'January',
@@ -313,6 +329,10 @@ function DatePicker() {
   const [day, setDay] = useState<string | number>(today.toString());
   const [month, setMonth] = useState<string | number>(months[new Date().getMonth()]);
   const [year, setYear] = useState<string | number>(new Date().getFullYear().toString());
+
+  if (!mounted) {
+    return <Box h={200} />;
+  }
 
   const pickerProps: Omit<PickerProps, 'data'> = {
     withDividers: false,
@@ -340,9 +360,12 @@ function DatePicker() {
 const datePickerCode = `
 import { useState } from 'react';
 import { Picker, PickerProps } from '@gfazioli/mantine-picker';
-import { Group, Stack, Text } from '@mantine/core';
+import { Box, Group, Stack, Text } from '@mantine/core';
+import { useMounted } from '@mantine/hooks';
 
 function DatePicker() {
+  // Reads the clock: render after mount, so the server's HTML matches the browser's.
+  const mounted = useMounted();
   const days = Array.from({ length: 31 }, (_, i) => (i < 9 ? \`0$\{i + 1}\` : \`$\{i + 1}\`));
   const months = [
     'January',
@@ -368,6 +391,10 @@ function DatePicker() {
   const [month, setMonth] = useState<string | number>(months[new Date().getMonth()]);
   const [year, setYear] = useState<string | number>(new Date().getFullYear().toString());
 
+  if (!mounted) {
+    return <Box h={200} />;
+  }
+
   const pickerProps: Omit<PickerProps, 'data'> = {
     withDividers: false,
     withHighlight: false,
@@ -390,7 +417,7 @@ function DatePicker() {
     </Stack>
   );
 }
- `;
+`;
 
 export const datePicker: MantineDemo = {
   type: 'code',
