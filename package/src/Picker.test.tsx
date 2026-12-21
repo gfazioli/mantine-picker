@@ -686,6 +686,102 @@ describe('Picker', () => {
     });
   });
 
+  describe('a tap selects the item under the pointer (#79)', () => {
+    const selected = (listbox: HTMLElement) =>
+      listbox.querySelector('[data-selected]')?.textContent ?? null;
+    const settle = () => {
+      for (let i = 0; i < 60; i++) {
+        act(() => {
+          jest.advanceTimersByTime(16);
+        });
+      }
+    };
+    // jsdom lays nothing out: give the listbox the box a browser would, 3 items of 40 × 60 px.
+    const laidOut = (listbox: HTMLElement, horizontal = false) => {
+      const [width, height] = horizontal ? [180, 40] : [180, 120];
+      listbox.getBoundingClientRect = () =>
+        ({ x: 0, y: 0, top: 0, left: 0, width, height, right: width, bottom: height }) as DOMRect;
+      return listbox;
+    };
+    const tap = (listbox: HTMLElement, point: { clientX?: number; clientY?: number }) => {
+      fireEvent.mouseDown(listbox, { clientX: 90, clientY: 60, ...point });
+      fireEvent.mouseUp(window, { clientX: 90, clientY: 60, ...point });
+      settle();
+    };
+
+    beforeEach(() => {
+      jest.useFakeTimers();
+    });
+
+    afterEach(() => {
+      jest.useRealTimers();
+    });
+
+    it.each([true, false])('selects a neighbour below and above (enable3D: %s)', (enable3D) => {
+      const onChange = jest.fn();
+      const { container } = render(
+        <Picker data={sampleData} defaultValue="Cherry" enable3D={enable3D} onChange={onChange} />
+      );
+      const listbox = laidOut(container.querySelector<HTMLElement>('[role="listbox"]')!);
+      tap(listbox, { clientY: 100 });
+      expect(selected(listbox)).toBe('Date');
+      tap(listbox, { clientY: 20 });
+      tap(listbox, { clientY: 20 });
+      expect(selected(listbox)).toBe('Banana');
+      // A tap on the selected item is no change.
+      tap(listbox, { clientY: 62 });
+      expect(onChange.mock.calls).toEqual([['Date'], ['Cherry'], ['Banana']]);
+    });
+
+    it('selects a neighbour on a horizontal wheel', () => {
+      const { container } = render(
+        <Picker data={sampleData} defaultValue="Cherry" orientation="horizontal" />
+      );
+      const listbox = laidOut(container.querySelector<HTMLElement>('[role="listbox"]')!, true);
+      tap(listbox, { clientX: 150, clientY: 20 });
+      expect(selected(listbox)).toBe('Date');
+      tap(listbox, { clientX: 30, clientY: 20 });
+      tap(listbox, { clientX: 30, clientY: 20 });
+      expect(selected(listbox)).toBe('Banana');
+    });
+
+    it('selects a neighbour in a Picker.Group column', () => {
+      const onChange = jest.fn();
+      const { container } = render(
+        <Picker.Group defaultValue={{ hours: '10', minutes: '15' }} onChange={onChange}>
+          <Picker name="hours" data={['08', '09', '10', '11']} />
+          <Picker name="minutes" data={['00', '15', '30', '45']} />
+        </Picker.Group>
+      );
+      const minutes = laidOut(container.querySelectorAll<HTMLElement>('[role="listbox"]')[1]);
+      tap(minutes, { clientY: 100 });
+      expect(onChange).toHaveBeenLastCalledWith({ hours: '10', minutes: '30' });
+    });
+
+    it('leaves the click that follows a tap to the tap, and takes a click that has no press', () => {
+      const onChange = jest.fn();
+      const { container } = render(
+        <Picker data={sampleData} defaultValue="Cherry" enable3D={false} onChange={onChange} />
+      );
+      const listbox = laidOut(container.querySelector<HTMLElement>('[role="listbox"]')!);
+      const item = (text: string) =>
+        Array.from(listbox.querySelectorAll<HTMLElement>('[role="option"]')).find(
+          (option) => option.textContent === text
+        )!;
+      // Where the item is hit, as without 3D, a mouse press is followed by a click on it.
+      fireEvent.mouseDown(item('Date'), { clientX: 90, clientY: 100 });
+      fireEvent.mouseUp(window, { clientX: 90, clientY: 100 });
+      fireEvent.click(item('Date'), { clientX: 90, clientY: 100, detail: 1 });
+      settle();
+      expect(selected(listbox)).toBe('Date');
+      // A click with no pointer behind it (a screen reader, the keyboard) still selects.
+      fireEvent.click(item('Elderberry'));
+      settle();
+      expect(selected(listbox)).toBe('Elderberry');
+      expect(onChange.mock.calls).toEqual([['Date'], ['Elderberry']]);
+    });
+  });
+
   describe('option ids', () => {
     it('gives each item one id when a loop is shorter than the window', () => {
       const { container } = render(

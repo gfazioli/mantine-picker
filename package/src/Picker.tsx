@@ -34,6 +34,11 @@ const FRAME_MS = 1000 / 60;
 // (Android's VelocityTracker assumes the same 40 ms).
 const STOPPED_POINTER_MS = 40;
 
+// A press that travels less than this is a tap: it selects the item under the pointer.
+const TAP_SLOP_PX = 6;
+// With enable3D, each item sits this much further back per item away from the centre.
+const ITEM_DEPTH_PX = 20;
+
 // The pointer coordinate on the scroll axis.
 const axisPoint = (point: { clientX: number; clientY: number }, horizontal: boolean) =>
   horizontal ? point.clientX : point.clientY;
@@ -1209,12 +1214,38 @@ export const Picker = polymorphicFactory<PickerFactory>((_props) => {
         )
       : visibleCount;
 
+  // The press under way: where it started, the wheel's position then, and how far it has gone.
+  const pressRef = useRef<{ point: number; position: number; travel: number } | null>(null);
+
+  // How many items from the centre a point on the scroll axis is, on the wheel as drawn. With 3D an
+  // item r items away sits r × ITEM_DEPTH_PX back, so the perspective draws it at
+  // r·size·P / (P + depth·r) px from the centre: this inverts that. The answer is never further
+  // than the outermost visible item.
+  const itemsFromCentre = useCallback(
+    (point: number) => {
+      const rect = containerRef.current?.getBoundingClientRect();
+      if (!rect) {
+        return 0;
+      }
+      const offset = point - (horizontal ? rect.left + rect.width / 2 : rect.top + rect.height / 2);
+      const depth = enable3D ? ITEM_DEPTH_PX : 0;
+      const distance = perspective || 300;
+      const denominator = itemSizePx * distance - depth * Math.abs(offset);
+      const items =
+        denominator > 0 ? (offset * distance) / denominator : Math.sign(offset) * halfVisible;
+      return Math.max(-halfVisible, Math.min(halfVisible, items));
+    },
+    [horizontal, enable3D, perspective, itemSizePx, halfVisible]
+  );
+
   // Shared drag start logic
   const startDrag = (point: number) => {
     const isInteractionDisabled = disabled || readOnly;
     if (isAnimating || isInteractionDisabled || isMomentumScrolling) {
       return;
     }
+
+    pressRef.current = { point, position: currentPositionRef.current, travel: 0 };
 
     // Cancel any momentum scrolling
     if (momentumAnimationRef.current !== null) {
@@ -1281,6 +1312,12 @@ export const Picker = polymorphicFactory<PickerFactory>((_props) => {
       const currentTime = performance.now();
       const delta = point - lastPointRef.current;
       const timeDelta = currentTime - lastMoveTime.current;
+      if (pressRef.current) {
+        pressRef.current.travel = Math.max(
+          pressRef.current.travel,
+          Math.abs(point - pressRef.current.point)
+        );
+      }
 
       // The position and the velocity are computed here, from the latest position, not in a
       // state updater: React.StrictMode calls an updater twice, and the second call would read the
@@ -1308,6 +1345,19 @@ export const Picker = polymorphicFactory<PickerFactory>((_props) => {
     }
 
     setIsDragging(false);
+
+    // A tap selects the item under the pointer, worked out from where it is drawn: with 3D the
+    // items sit behind the listbox's own plane, so a click lands on the listbox, never on them.
+    const press = pressRef.current;
+    pressRef.current = null;
+    if (press && press.travel < TAP_SLOP_PX) {
+      velocityRef.current = 0;
+      const target = Math.round(press.position + itemsFromCentre(press.point));
+      if (target !== Math.round(press.position)) {
+        animateToPosition(wraps ? target : clampIndex(target, data.length));
+        return;
+      }
+    }
 
     // The velocity is the last move's: a pointer that has been still since has none left.
     if (performance.now() - lastMoveTime.current > STOPPED_POINTER_MS) {
@@ -1338,6 +1388,7 @@ export const Picker = polymorphicFactory<PickerFactory>((_props) => {
     applyMomentum,
     animateToPosition,
     snapAndNotify,
+    itemsFromCentre,
   ]);
 
   // Add and remove event listeners
@@ -1553,33 +1604,15 @@ export const Picker = polymorphicFactory<PickerFactory>((_props) => {
   };
 
   // Handle click on an item
-  const handleItemClick = (clickedIndex: number, virtualIndex: number) => {
-    // Check if interaction is disabled (either by disabled or readOnly prop)
+  // A click on an item with no pointer press behind it (a screen reader, element.click()): a
+  // pointer's click (detail of 1 or more) is the tap's, handled on release. The wheel turns to the
+  // item's own copy, the visually direct way round a loop, and snaps and notifies at the end.
+  const handleItemClick = (e: React.MouseEvent, virtualIndex: number) => {
     const isInteractionDisabled = disabled || readOnly;
-    if (isDragging || isAnimating || isInteractionDisabled || isMomentumScrolling) {
+    if (e.detail > 0 || isDragging || isInteractionDisabled || isMomentumScrolling) {
       return;
     }
-
-    // Cancel any momentum scrolling
-    if (momentumAnimationRef.current !== null) {
-      cancelAnimationFrame(momentumAnimationRef.current);
-      setIsMomentumScrolling(false);
-    }
-
-    // For visible elements, we should always scroll directly to the visual position instead of calculating the path based on data indices.
-
-    // Calculate the current rounded position.
-    const currentRoundedPos = Math.round(currentPosition);
-
-    // Calculate the difference between the virtual position of the clicked element and the current position. This is the direct visual distance, regardless of the data indices.
-    const directVisualPath = virtualIndex - currentRoundedPos;
-
-    // Animates directly to the virtual position of the clicked element
-    // This ensures that we always scroll in the most visually direct direction
-    animateToPosition(currentRoundedPos + directVisualPath);
-
-    // Use the real data index for the onChange callback
-    snapAndNotify(clickedIndex);
+    animateToPosition(virtualIndex);
   };
 
   // Render the items with enhanced handling for loop transitions and 3D effect
@@ -1658,7 +1691,7 @@ export const Picker = polymorphicFactory<PickerFactory>((_props) => {
       let transform;
       if (enable3D) {
         // Let's increase the intensity of the 3D effect to make it more visible.
-        const zTranslation = enable3D ? Math.abs(relativePos) * -20 : 0; // Increased from -10 to -20
+        const zTranslation = enable3D ? Math.abs(relativePos) * -ITEM_DEPTH_PX : 0;
         const rotationAngle = enable3D
           ? -(relativePos * (maxRotation || 45)) / (cylinderRadius || 4)
           : 0;
@@ -1712,7 +1745,7 @@ export const Picker = polymorphicFactory<PickerFactory>((_props) => {
           data-disabled={disabled || undefined}
           data-readonly={readOnly || undefined}
           data-3d={enable3D || undefined}
-          onClick={() => handleItemClick(dataIndex, virtualIndex)}
+          onClick={(e) => handleItemClick(e, virtualIndex)}
         >
           {renderItem ? renderItem(data[dataIndex]) : data[dataIndex]}
         </Text>
