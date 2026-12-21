@@ -8,6 +8,7 @@ import {
   Text,
   useProps,
   useRandomClassName,
+  useMantineTheme,
   useStyles,
   type BoxProps,
   type PolymorphicFactory,
@@ -545,6 +546,8 @@ export const Picker = polymorphicFactory<PickerFactory>((_props) => {
     ta,
     variant,
   };
+
+  const theme = useMantineTheme();
 
   const getStyles = useStyles<PickerFactory>({
     name: 'Picker',
@@ -1694,6 +1697,7 @@ export const Picker = polymorphicFactory<PickerFactory>((_props) => {
         data-disabled={disabled || undefined}
         data-readonly={readOnly || undefined}
         data-focused={isFocused || undefined}
+        data-focus-ring={theme.focusRing}
         data-3d={enable3D || undefined}
         data-orientation={orientation}
         data-with-left-section={!!leftSection || undefined}

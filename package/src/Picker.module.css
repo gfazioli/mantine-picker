@@ -33,9 +33,12 @@
     cursor: not-allowed;
   }
 
-  &[data-focused='true'] {
-    outline: 2px solid var(--mantine-primary-color);
-    outline-offset: 2px;
+  /* Mantine's focus ring, by theme.focusRing: keyboard focus only ('auto') or any focus ('always').
+     It goes on the root, around the whole wheel: the overflow here would clip it on the listbox. */
+  &[data-focus-ring='auto']:has(.container:focus-visible),
+  &[data-focus-ring='always']:has(.container:focus) {
+    outline: 2px solid var(--mantine-primary-color-filled);
+    outline-offset: calc(0.125rem * var(--mantine-scale));
   }
 
   &[data-3d='true'] {
@@ -102,6 +105,11 @@
   transform-style: preserve-3d;
   transform-origin: center center;
   transform: rotateY(var(--picker-rotate-y, 0deg));
+}
+
+/* The ring is the root's: the browser's own would be a second one, clipped. */
+.container:focus {
+  outline: none;
 }
 
 .container[data-dragging='true'] {

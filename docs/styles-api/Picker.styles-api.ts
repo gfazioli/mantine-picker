@@ -38,6 +38,11 @@ export const PickerStylesApi: StylesApiData<PickerFactory> = {
     { modifier: 'data-3d', selector: 'root', condition: '`enable3D` prop is `true`' },
     { modifier: 'data-focused', selector: 'root', condition: 'Picker has focus' },
     {
+      modifier: 'data-focus-ring',
+      selector: 'root',
+      condition: '`theme.focusRing`: `auto`, `always` or `never`',
+    },
+    {
       modifier: 'data-orientation',
       selector: 'root',
       condition: 'Value of the `orientation` prop: `vertical` or `horizontal`',

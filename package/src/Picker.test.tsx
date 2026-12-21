@@ -2,6 +2,8 @@ import { render } from '@mantine-tests/core';
 import { act, fireEvent } from '@testing-library/react';
 import React from 'react';
 import { Picker } from './Picker';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 
 const sampleData = ['Apple', 'Banana', 'Cherry', 'Date', 'Elderberry'];
 
@@ -414,6 +416,22 @@ describe('Picker', () => {
       fireEvent.mouseDown(listbox, { clientY: 100, button: 2 });
       expect(listbox).not.toHaveAttribute('data-dragging');
       expect(fireEvent(document, new Event('selectstart', { cancelable: true }))).toBe(true);
+    });
+
+    // jsdom matches neither :focus-visible nor :has(), so a browser checks the ring itself; here,
+    // that the root carries theme.focusRing for the CSS to key on, and that the CSS uses only
+    // variables Mantine defines.
+    it("draws the focus ring by theme.focusRing with Mantine's variable (#74)", () => {
+      const root = (focusRing?: 'auto' | 'always' | 'never') =>
+        render(<Picker data={sampleData} />, focusRing && { focusRing }).container.querySelector(
+          '.mantine-Picker-root'
+        );
+      expect(root()).toHaveAttribute('data-focus-ring', 'auto');
+      expect(root('always')).toHaveAttribute('data-focus-ring', 'always');
+      expect(root('never')).toHaveAttribute('data-focus-ring', 'never');
+      const css = readFileSync(join(__dirname, 'Picker.module.css'), 'utf8');
+      expect(css).not.toContain('var(--mantine-primary-color)');
+      expect(css).toContain('outline: 2px solid var(--mantine-primary-color-filled)');
     });
 
     it('stays out of the tab order and unfocused with focusable={false}', () => {

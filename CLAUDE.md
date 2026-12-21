@@ -123,6 +123,7 @@ Every selector goes through `getStyles`; the item entry is resolved once per ren
 - `data-readonly` on root — when `readOnly` is true
 - `data-3d` on root/container/item — when `enable3D` is true
 - `data-focused` on root — when picker has focus
+- `data-focus-ring` on root — `theme.focusRing`; the CSS draws the ring on the root while the listbox has `:focus-visible` (`auto`) or `:focus` (`always`)
 - `data-selected` on item — for the currently selected item
 - `data-dragging` on container/item — during drag interaction
 - `data-wheeling` on item — during wheel scroll
