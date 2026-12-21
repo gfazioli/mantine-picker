@@ -587,20 +587,6 @@ export const Picker = polymorphicFactory<PickerFactory>((_props) => {
   const selectedIndex = rawSelectedIndex >= 0 ? rawSelectedIndex : 0;
   const prevValueRef = useRef<typeof _value>(_value);
 
-  // Tell the group which item this column shows, so its onChange carries every column even
-  // before the user has touched them all.
-  const shownItem = data[selectedIndex];
-  const registerPicker = group?.registerPicker;
-  const unregisterPicker = group?.unregisterPicker;
-  const ownValue = value !== undefined;
-  useEffect(() => {
-    if (!registerPicker || !unregisterPicker || groupName === undefined) {
-      return undefined;
-    }
-    registerPicker(groupName, shownItem, ownValue);
-    return () => unregisterPicker(groupName);
-  }, [registerPicker, unregisterPicker, groupName, shownItem, ownValue]);
-
   // Reference to the container element
   const containerRef = useRef<HTMLDivElement>(null);
   const rootRef = useRef<HTMLDivElement>(null);
@@ -639,6 +625,25 @@ export const Picker = polymorphicFactory<PickerFactory>((_props) => {
   const [currentPosition, setCurrentPosition] = useState(selectedIndex);
   const currentPositionRef = useRef(currentPosition);
   currentPositionRef.current = currentPosition;
+
+  // Tell the group which item this column shows, so its onChange carries every column even
+  // before the user has touched them all. With no value yet, that is the item at the centre of
+  // the wheel: index 0 stops being it once onLoadMore prepends items. centredIndex is also the
+  // listbox's aria-activedescendant (items carry data ids).
+  const centredIndex = loop
+    ? wrapIndex(Math.round(currentPosition), data.length)
+    : clampIndex(Math.round(currentPosition), data.length);
+  const shownItem = _value !== undefined ? data[selectedIndex] : data[centredIndex];
+  const registerPicker = group?.registerPicker;
+  const unregisterPicker = group?.unregisterPicker;
+  const ownValue = value !== undefined;
+  useEffect(() => {
+    if (!registerPicker || !unregisterPicker || groupName === undefined) {
+      return undefined;
+    }
+    registerPicker(groupName, shownItem, ownValue);
+    return () => unregisterPicker(groupName);
+  }, [registerPicker, unregisterPicker, groupName, shownItem, ownValue]);
 
   // The running animation loops (momentum, animateToPosition) outlive the render that started
   // them: they read the data's current length and snap through the current snapAndNotify, and
@@ -924,7 +929,7 @@ export const Picker = polymorphicFactory<PickerFactory>((_props) => {
   }, [data, loop]);
 
   // Ask for more items near an edge: once per edge for each length of data, so a consumer that
-  // has nothing more to add is not asked again until the data changes. The position is read
+  // has nothing more to add is not asked again until the length of data changes. The position is read
   // from the ref: the render that brings prepended items still holds the old position, and the
   // anchoring effect above has already moved the ref past them.
   const centredCell = Math.round(currentPosition);
@@ -1476,11 +1481,6 @@ export const Picker = polymorphicFactory<PickerFactory>((_props) => {
     snapAndNotify(clickedIndex);
   };
 
-  // The data index of the item at the centre, for aria-activedescendant (items carry data ids).
-  const activeIndex = loop
-    ? wrapIndex(Math.round(currentPosition), data.length)
-    : clampIndex(Math.round(currentPosition), data.length);
-
   // Render the items with enhanced handling for loop transitions and 3D effect
   const renderItems = () => {
     const items = [];
@@ -1489,8 +1489,8 @@ export const Picker = polymorphicFactory<PickerFactory>((_props) => {
     // are the same for every item, so the per-item cost is one object spread, not a getStyles call.
     const itemStyles = getStyles('item');
 
-    // Render only the window around the current position: the visible items plus two per side
-    // (anything further is clipped), so the DOM stays the same size however long `data` grows.
+    // Render only the window around the current position: the visible items (the largest count
+    // of a responsive visibleItems) plus two per side (anything further is clipped), so the DOM stays the same size however long `data` grows.
     // With loop, virtual indices run past the ends and wrap onto the data.
     const renderRange = Math.floor(windowCount / 2) + 2;
     const wraps = loop && data.length > 1;
@@ -1709,7 +1709,7 @@ export const Picker = polymorphicFactory<PickerFactory>((_props) => {
             tabIndex={disabled || readOnly ? -1 : 0}
             role="listbox"
             aria-orientation={horizontal ? 'horizontal' : 'vertical'}
-            aria-activedescendant={id && data.length > 0 ? `${id}-item-${activeIndex}` : undefined}
+            aria-activedescendant={id && data.length > 0 ? `${id}-item-${centredIndex}` : undefined}
             aria-disabled={disabled || undefined}
             aria-readonly={readOnly || undefined}
             data-animating={isAnimating || undefined}
