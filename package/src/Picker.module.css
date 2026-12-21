@@ -46,6 +46,15 @@
   &[data-readonly] {
     cursor: default;
   }
+
+  /* A row: as wide as its visible items, as tall as one item. */
+  &[data-orientation='horizontal'] {
+    --picker-width: calc(var(--picker-item-width, 60px) * var(--picker-visible-items, 3));
+
+    width: var(--picker-width);
+    max-width: 100%;
+    height: var(--picker-item-height, 40px);
+  }
 }
 
 .wrapper {
@@ -237,6 +246,74 @@
 
 .dividers::after {
   bottom: calc(50% - var(--picker-item-height, 40px) / 2);
+}
+
+/* Horizontal orientation: the same parts on the other axis. */
+.root[data-orientation='horizontal'] .container {
+  flex-direction: row;
+  touch-action: pan-y;
+}
+
+.root[data-orientation='horizontal'] .item {
+  width: var(--picker-item-width, 60px);
+  height: 100%;
+  padding: 0 4px;
+}
+
+.root[data-orientation='horizontal'] .highlight {
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  right: auto;
+  width: var(--picker-item-width, 60px);
+  height: auto;
+  transform: translateX(-50%);
+}
+
+.root[data-orientation='horizontal'] .mask::before,
+.root[data-orientation='horizontal'] .mask::after {
+  top: 0;
+  bottom: 0;
+  width: var(--picker-mask-height, 45%);
+  height: auto;
+}
+
+.root[data-orientation='horizontal'] .mask::before {
+  left: 0;
+  right: auto;
+  background: linear-gradient(
+    to right,
+    var(--picker-fade-edge-color) var(--picker-mask-intensity, 60%),
+    rgba(255, 255, 255, 0) 100%
+  );
+}
+
+.root[data-orientation='horizontal'] .mask::after {
+  left: auto;
+  right: 0;
+  background: linear-gradient(
+    to left,
+    var(--picker-fade-edge-color) var(--picker-mask-intensity, 60%),
+    rgba(255, 255, 255, 0) 100%
+  );
+}
+
+.root[data-orientation='horizontal'] .dividers::before,
+.root[data-orientation='horizontal'] .dividers::after {
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  height: auto;
+}
+
+.root[data-orientation='horizontal'] .dividers::before {
+  left: calc(50% - var(--picker-item-width, 60px) / 2);
+  right: auto;
+}
+
+.root[data-orientation='horizontal'] .dividers::after {
+  left: auto;
+  right: calc(50% - var(--picker-item-width, 60px) / 2);
 }
 
 .sr-only {
