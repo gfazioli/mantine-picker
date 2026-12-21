@@ -28,6 +28,12 @@ import classes from './Picker.module.css';
 const wrapIndex = (index: number, length: number) => ((index % length) + length) % length;
 const clampIndex = (index: number, length: number) => Math.max(0, Math.min(length - 1, index));
 
+// Momentum runs on time: its velocity is in items per 60 Hz frame, as the drag measures it.
+const FRAME_MS = 1000 / 60;
+// A pointer with no move for this long before the release has stopped: it leaves no momentum
+// (Android's VelocityTracker assumes the same 40 ms).
+const STOPPED_POINTER_MS = 40;
+
 // The pointer coordinate on the scroll axis.
 const axisPoint = (point: { clientX: number; clientY: number }, horizontal: boolean) =>
   horizontal ? point.clientX : point.clientY;
@@ -321,7 +327,8 @@ export interface PickerBaseProps<T = string | number> {
   momentum?: number;
 
   /**
-   * Deceleration rate for momentum scrolling
+   * Deceleration rate for momentum scrolling: the share of its speed the glide keeps every 60th of
+   * a second, at any refresh rate
    * @default 0.95
    */
   decelerationRate?: number;
@@ -1020,16 +1027,30 @@ export const Picker = polymorphicFactory<PickerFactory>((_props) => {
     let currentPos = currentPositionRef.current;
     let lastDirection = Math.sign(currentVelocity);
     const readShift = createShiftReader(positionShiftRef);
+    const deceleration = decelerationRate || 0.95;
+    let lastFrameTime: number | null = null;
 
-    const momentumScroll = () => {
+    // Each frame decays the velocity and moves the wheel by the time since the previous frame, in
+    // 60 Hz frames, so a glide lasts as long and goes as far at 30, 60 or 120 Hz; at 60 Hz it is
+    // the per-frame glide it always was. The first frame counts as one, as before.
+    const momentumScroll = (time: number) => {
+      const frames =
+        lastFrameTime === null ? 1 : Math.min(Math.max(time - lastFrameTime, 0), 100) / FRAME_MS;
+      lastFrameTime = time;
+
       // Items prepended since the last frame move the wheel with them.
       currentPos += readShift();
 
-      // Apply deceleration to velocity
-      currentVelocity *= decelerationRate || 0.95;
+      // What `frames` per-frame steps add up to: v·d + v·d² + … + v·d^frames.
+      const decay = deceleration ** frames;
+      const step =
+        deceleration === 1
+          ? currentVelocity * frames
+          : (currentVelocity * deceleration * (1 - decay)) / (1 - deceleration);
+      currentVelocity *= decay;
 
       // Update position based on velocity
-      let newPos = currentPos + currentVelocity;
+      let newPos = currentPos + step;
 
       // If loop is false, clamp the position and apply bounce effect
       if (!wraps) {
@@ -1056,7 +1077,7 @@ export const Picker = polymorphicFactory<PickerFactory>((_props) => {
 
         // If we hit a boundary, reduce velocity more quickly
         if (newPos === minPos || newPos === maxPos) {
-          currentVelocity *= 0.7;
+          currentVelocity *= 0.7 ** frames;
         }
       }
 
@@ -1265,6 +1286,11 @@ export const Picker = polymorphicFactory<PickerFactory>((_props) => {
     }
 
     setIsDragging(false);
+
+    // The velocity is the last move's: a pointer that has been still since has none left.
+    if (performance.now() - lastMoveTime.current > STOPPED_POINTER_MS) {
+      velocityRef.current = 0;
+    }
 
     if (Math.abs(velocityRef.current) > 0.05) {
       applyMomentum();
