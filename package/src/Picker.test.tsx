@@ -809,6 +809,78 @@ describe('Picker', () => {
       expect(onChange.mock.calls).toEqual([[landed], [landed + 1]]);
     });
 
+    // onLoadMore prepending 20 items while the wheel steps from 105 to 104, or while a press is
+    // down: the input that follows goes on from the same item, not from one in the added block.
+    const prepending = () => {
+      const calls: unknown[] = [];
+      const base = Array.from({ length: 30 }, (_, i) => 100 + i);
+      let prepend = () => {};
+      function Harness() {
+        const [data, setData] = React.useState(base);
+        prepend = () => setData([...Array.from({ length: 20 }, (_, i) => 80 + i), ...base]);
+        return (
+          <Picker
+            data={data}
+            loop={false}
+            defaultValue={105}
+            onChange={(v) => calls.push(v)}
+            onLoadMore={() => {}}
+          />
+        );
+      }
+      const { container } = render(<Harness />);
+      const listbox = container.querySelector<HTMLElement>('[role="listbox"]')!;
+      listbox.getBoundingClientRect = () =>
+        ({
+          x: 0,
+          y: 0,
+          top: 0,
+          left: 0,
+          width: 180,
+          height: 120,
+          right: 180,
+          bottom: 120,
+        }) as DOMRect;
+      return { calls, listbox, prepend: () => act(() => prepend()) };
+    };
+
+    it.each([
+      ['before the next frame', 0],
+      ['a frame after it', 1],
+    ])('steps a key pressed after a prepend from the item it was heading for, %s', (_, gap) => {
+      const { calls, listbox, prepend } = prepending();
+      fireEvent.keyDown(listbox, { key: 'ArrowUp' });
+      wait(32);
+      prepend();
+      if (gap) {
+        wait(16);
+      }
+      fireEvent.keyDown(listbox, { key: 'ArrowUp' });
+      settle();
+      expect(selected(listbox)).toBe('103');
+      expect(calls).toEqual([103]);
+    });
+
+    it('ends a key step on its item when items are prepended during it', () => {
+      const { calls, listbox, prepend } = prepending();
+      fireEvent.keyDown(listbox, { key: 'ArrowUp' });
+      wait(32);
+      prepend();
+      settle();
+      expect(selected(listbox)).toBe('104');
+      expect(calls).toEqual([104]);
+    });
+
+    it('selects the item under a tap when items are prepended during the press', () => {
+      const { calls, listbox, prepend } = prepending();
+      fireEvent.mouseDown(listbox, { clientY: 100 });
+      prepend();
+      fireEvent.mouseUp(window, { clientY: 100 });
+      settle();
+      expect(selected(listbox)).toBe('106');
+      expect(calls).toEqual([106]);
+    });
+
     it('drags on from where a press catches a glide', () => {
       const { onChange, listbox } = mount({ id: 'g', data: numbers, loop: false });
       flick(listbox);
