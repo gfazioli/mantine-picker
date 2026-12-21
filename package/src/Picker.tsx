@@ -1221,9 +1221,19 @@ export const Picker = polymorphicFactory<PickerFactory>((_props) => {
         // Update the DOM before calling onChange; items prepended in between (onLoadMore asked
         // by this very snap) move the index with them. Until that frame the glide is not over:
         // its handle stays, so data changed in between does not take the wheel for one at rest.
+        // Data shortened in that frame (onScrollEnd setting state) keeps the wheel on it, as the
+        // glide's frames do.
         momentumAnimationRef.current = requestAnimationFrame(() => {
           momentumAnimationRef.current = null;
-          snapAndNotifyRef.current(roundedPosition + readShift());
+          let landed = roundedPosition + readShift();
+          if (!wraps) {
+            landed = clampIndex(landed, dataLengthRef.current);
+          }
+          if (landed !== currentPositionRef.current) {
+            currentPositionRef.current = landed;
+            setCurrentPosition(landed);
+          }
+          snapAndNotifyRef.current(landed);
         });
       }
 
