@@ -909,7 +909,9 @@ export const Picker = polymorphicFactory<PickerFactory>((_props) => {
   }, [data, loop]);
 
   // Ask for more items near an edge: once per edge for each length of data, so a consumer that
-  // has nothing more to add is not asked again until the data changes.
+  // has nothing more to add is not asked again until the data changes. The position is read
+  // from the ref: the render that brings prepended items still holds the old position, and the
+  // anchoring effect above has already moved the ref past them.
   const roundedPosition = Math.round(currentPosition);
   const loadMoreAskedRef = useRef({ start: -1, end: -1 });
   useEffect(() => {
@@ -918,11 +920,12 @@ export const Picker = polymorphicFactory<PickerFactory>((_props) => {
     }
     const threshold = Math.max(0, loadMoreThreshold ?? 3);
     const asked = loadMoreAskedRef.current;
-    if (roundedPosition <= threshold && asked.start !== data.length) {
+    const position = Math.round(currentPositionRef.current);
+    if (position <= threshold && asked.start !== data.length) {
       asked.start = data.length;
       onLoadMore('start');
     }
-    if (roundedPosition >= data.length - 1 - threshold && asked.end !== data.length) {
+    if (position >= data.length - 1 - threshold && asked.end !== data.length) {
       asked.end = data.length;
       onLoadMore('end');
     }
