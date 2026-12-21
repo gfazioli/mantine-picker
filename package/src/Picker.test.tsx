@@ -664,6 +664,38 @@ describe('Picker', () => {
       expect(selected(listbox)).toBe('9');
     });
 
+    // Once the glide has reported, the wheel is at rest again: data shortened later moves it.
+    it('moves a wheel that a glide left past the end of data shortened later', () => {
+      jest.useFakeTimers();
+      const onChange = jest.fn();
+      let shorten = () => {};
+      function Later() {
+        const [data, setData] = React.useState(Array.from({ length: 60 }, (_, i) => i));
+        shorten = () => setData(Array.from({ length: 10 }, (_, i) => i));
+        return <Picker data={data} defaultValue={10} loop={false} onChange={onChange} />;
+      }
+      const { container } = render(<Later />);
+      const listbox = container.querySelector<HTMLElement>('[role="listbox"]')!;
+      const frame = () =>
+        act(() => {
+          jest.advanceTimersByTime(16);
+        });
+      fireEvent.mouseDown(listbox, { clientY: 300 });
+      for (let step = 1; step <= 4; step++) {
+        frame();
+        fireEvent.mouseMove(window, { clientY: 300 - step * 60 });
+      }
+      fireEvent.mouseUp(window);
+      for (let f = 0; f < 400; f++) {
+        frame();
+      }
+      expect(Number(selected(listbox))).toBeGreaterThan(20);
+      act(() => shorten());
+      jest.useRealTimers();
+      expect(selected(listbox)).toBe('9');
+      expect(onChange).toHaveBeenLastCalledWith(9);
+    });
+
     it('keeps a single item on screen with the default loop', () => {
       const onChange = jest.fn();
       const { container } = render(<Picker data={['Only']} onChange={onChange} />);
@@ -970,6 +1002,24 @@ describe('Picker', () => {
       settle();
       expect(Number(selected(listbox))).toBe(caught);
       expect(onChange.mock.calls).toEqual([[caught]]);
+    });
+
+    // A key past the edge in the frame between a glide's end and its report: the key has nowhere
+    // to go, and the glide still reports the item it ended on.
+    it('reports the item a flick ended on when a key past the edge follows within a frame', () => {
+      const { onChange, listbox } = mount({ data: numbers, defaultValue: 50, loop: false });
+      fireEvent.mouseDown(listbox, { clientY: 300 });
+      for (let step = 1; step <= 4; step++) {
+        wait(16);
+        fireEvent.mouseMove(window, { clientY: 300 - step * 60 });
+      }
+      fireEvent.mouseUp(window);
+      wait(48);
+      fireEvent.keyDown(listbox, { key: 'ArrowDown' });
+      settle();
+      settle();
+      expect(selected(listbox)).toBe('59');
+      expect(onChange).toHaveBeenLastCalledWith(59);
     });
 
     it('takes a tap after a glide has come to rest as a tap at rest', () => {
