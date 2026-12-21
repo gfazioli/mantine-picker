@@ -1071,6 +1071,21 @@ describe('Picker', () => {
       expect(selected(listbox)).toBe('Elderberry');
       expect(onChange.mock.calls).toEqual([['Date'], ['Elderberry']]);
     });
+
+    // With no value yet, the item at the centre is only shown: a click with no pointer on it
+    // selects it, as a tap there does.
+    it.each([true, false])(
+      'selects the item at the centre on a click with no pointer, no value yet (loop: %s)',
+      (loop) => {
+        const onChange = jest.fn();
+        const { container } = render(
+          <Picker data={['A', 'B', 'C']} loop={loop} onChange={onChange} />
+        );
+        fireEvent.click(container.querySelector<HTMLElement>('[data-selected]')!);
+        settle();
+        expect(onChange.mock.calls).toEqual([['A']]);
+      }
+    );
   });
 
   describe('option ids', () => {
