@@ -213,7 +213,8 @@ export interface PickerBaseProps<T = string | number> {
   renderItem?: (item: T) => React.ReactNode;
 
   /**
-   * Whether to prevent page scrolling when the mouse is over the picker
+   * Whether to prevent page scrolling when the mouse is over the picker. A picker with fewer
+   * than two items, which has nothing to turn, leaves the page free.
    * @default true
    */
   preventPageScroll?: boolean;
@@ -618,6 +619,9 @@ export const Picker = polymorphicFactory<PickerFactory>((_props) => {
   // The wheel wraps only with loop and more than one item: a single item has no ring to turn, and
   // every gesture, key and snap clamps to it as without loop.
   const wraps = !!loop && data.length > 1;
+  // Fewer than two items have nothing to turn: a picker still loading its data, or left with one
+  // item, takes no press as a drag and leaves every swipe and mouse wheel to the page.
+  const turnable = !disabled && !readOnly && data.length > 1;
   const prevValueRef = useRef<typeof _value>(_value);
   // The value as of the latest render, for the loops and timers that snap after it changed.
   const valueRef = useRef<typeof _value>(_value);
@@ -1242,40 +1246,42 @@ export const Picker = polymorphicFactory<PickerFactory>((_props) => {
     };
   }, []);
 
-  // Handle mouse enter to disable page scrolling (saves original value)
-  const handleMouseEnter = () => {
-    const isInteractionDisabled = disabled || readOnly;
-    if (preventPageScroll && !isInteractionDisabled && typeof document !== 'undefined') {
+  // preventPageScroll locks the page while the pointer is over a picker that can turn, keeping
+  // the page's own overflow to give back; data that arrives or goes under the pointer locks or
+  // releases it.
+  const hoveredRef = useRef(false);
+  const lockPage = useCallback((lock: boolean) => {
+    if (typeof document === 'undefined') {
+      return;
+    }
+    if (lock && originalOverflowRef.current === null) {
       originalOverflowRef.current = document.body.style.overflow;
       document.body.style.overflow = 'hidden';
-    }
-  };
-
-  // Handle mouse leave to restore page scrolling (only if we modified it)
-  const handleMouseLeave = () => {
-    if (
-      preventPageScroll &&
-      typeof document !== 'undefined' &&
-      originalOverflowRef.current !== null
-    ) {
+    } else if (!lock && originalOverflowRef.current !== null) {
       document.body.style.overflow = originalOverflowRef.current;
       originalOverflowRef.current = null;
     }
+  }, []);
+  const locksPage = turnable && !!preventPageScroll;
+
+  const handleMouseEnter = () => {
+    hoveredRef.current = true;
+    lockPage(locksPage);
   };
 
-  // Ensure overflow is restored on unmount
+  const handleMouseLeave = () => {
+    hoveredRef.current = false;
+    lockPage(false);
+  };
+
   useEffect(() => {
-    return () => {
-      if (
-        preventPageScroll &&
-        typeof document !== 'undefined' &&
-        originalOverflowRef.current !== null
-      ) {
-        document.body.style.overflow = originalOverflowRef.current;
-        originalOverflowRef.current = null;
-      }
-    };
-  }, [preventPageScroll]);
+    if (hoveredRef.current) {
+      lockPage(locksPage);
+    }
+  }, [locksPage, lockPage]);
+
+  // Give the page back its overflow on unmount
+  useEffect(() => () => lockPage(false), [lockPage]);
 
   // Calculate the visible items
   const halfVisible = Math.floor(visibleCount / 2);
@@ -1357,10 +1363,6 @@ export const Picker = polymorphicFactory<PickerFactory>((_props) => {
   const preventNativeDrag = (e: React.DragEvent) => {
     e.preventDefault();
   };
-
-  // Fewer than two items have nothing to turn: a picker still loading its data, or left with one
-  // item, takes no press as a drag and leaves every swipe to the page.
-  const draggable = !disabled && !readOnly && data.length > 1;
 
   // Handle touch start event
   const handleTouchStart = (e: React.TouchEvent) => {
@@ -1623,7 +1625,7 @@ export const Picker = polymorphicFactory<PickerFactory>((_props) => {
   // Register wheel listener as native event with { passive: false } to allow preventDefault
   useEffect(() => {
     const el = containerRef.current;
-    if (!el || disabled || readOnly) {
+    if (!el || !turnable) {
       return;
     }
 
@@ -1631,7 +1633,7 @@ export const Picker = polymorphicFactory<PickerFactory>((_props) => {
     return () => {
       el.removeEventListener('wheel', handleWheel);
     };
-  }, [handleWheel, disabled, readOnly]);
+  }, [handleWheel, turnable]);
 
   // Handle key down event
   const handleKeyDown = useCallback(
@@ -1934,7 +1936,7 @@ export const Picker = polymorphicFactory<PickerFactory>((_props) => {
               style: {
                 cursor: disabled
                   ? 'not-allowed'
-                  : readOnly || !draggable
+                  : readOnly || !turnable
                     ? 'default'
                     : isDragging
                       ? 'grabbing'
@@ -1943,14 +1945,14 @@ export const Picker = polymorphicFactory<PickerFactory>((_props) => {
                 transformStyle: enable3D ? 'preserve-3d' : undefined,
                 // A swipe along the wheel turns the wheel alone, as on iOS; across it, the page pans.
                 // A picker that cannot move leaves every swipe to the page.
-                touchAction: draggable ? (horizontal ? 'pan-y' : 'pan-x') : undefined,
+                touchAction: turnable ? (horizontal ? 'pan-y' : 'pan-x') : undefined,
                 userSelect: 'none',
                 WebkitUserSelect: 'none',
               },
             })}
-            onMouseDown={draggable ? handleMouseDown : undefined}
+            onMouseDown={turnable ? handleMouseDown : undefined}
             onDragStart={preventNativeDrag}
-            onTouchStart={draggable ? handleTouchStart : undefined}
+            onTouchStart={turnable ? handleTouchStart : undefined}
             onKeyDown={disabled || readOnly ? undefined : handleKeyDown}
             onFocus={handleFocus}
             onBlur={handleBlur}

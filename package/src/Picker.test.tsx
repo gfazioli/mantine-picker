@@ -1337,6 +1337,57 @@ describe('Picker', () => {
       fireEvent.mouseUp(window);
     });
 
+    // The same with a mouse: the wheel's scroll and preventPageScroll's lock are the page's.
+    it.each([
+      ['no items', [] as string[]],
+      ['one item', ['Apple']],
+    ])('leaves the mouse wheel to the page with %s', (_, data) => {
+      const { container } = render(<Picker data={data} />);
+      const listbox = container.querySelector<HTMLElement>('[role="listbox"]')!;
+      fireEvent.mouseEnter(listbox);
+      expect(document.body.style.overflow).toBe('');
+      expect(fireEvent.wheel(listbox, { deltaY: 100 })).toBe(true);
+      fireEvent.mouseLeave(listbox);
+    });
+
+    it('holds the mouse wheel and the page with two items', () => {
+      const { container } = render(<Picker data={['Apple', 'Banana']} />);
+      const listbox = container.querySelector<HTMLElement>('[role="listbox"]')!;
+      fireEvent.mouseEnter(listbox);
+      expect(document.body.style.overflow).toBe('hidden');
+      expect(fireEvent.wheel(listbox, { deltaY: 100 })).toBe(false);
+      fireEvent.mouseLeave(listbox);
+      expect(document.body.style.overflow).toBe('');
+    });
+
+    // Data that arrives, or goes, under the pointer: the lock follows it.
+    it('locks and releases the page as the data under the pointer changes', () => {
+      function Loading() {
+        const [data, setData] = React.useState(['Apple']);
+        return (
+          <>
+            <Picker data={data} />
+            <button type="button" onClick={() => setData(['Apple', 'Banana'])}>
+              load
+            </button>
+            <button type="button" onClick={() => setData([])}>
+              clear
+            </button>
+          </>
+        );
+      }
+      const { container, getByRole } = render(<Loading />);
+      const listbox = container.querySelector<HTMLElement>('[role="listbox"]')!;
+      fireEvent.mouseEnter(listbox);
+      expect(document.body.style.overflow).toBe('');
+      fireEvent.click(getByRole('button', { name: 'load' }));
+      expect(document.body.style.overflow).toBe('hidden');
+      fireEvent.click(getByRole('button', { name: 'clear' }));
+      expect(document.body.style.overflow).toBe('');
+      fireEvent.mouseLeave(listbox);
+      expect(document.body.style.overflow).toBe('');
+    });
+
     it('takes the swipe again once the data has two items', () => {
       function Loading() {
         const [data, setData] = React.useState(['Apple']);
