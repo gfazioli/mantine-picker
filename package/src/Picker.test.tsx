@@ -627,6 +627,43 @@ describe('Picker', () => {
       }
     );
 
+    // Data that onScrollEnd shortens between the glide's last frame and its report: the report
+    // keeps the wheel on the data, as the glide's frames do.
+    it('keeps the wheel on an item when onScrollEnd shortens the data under a glide', () => {
+      jest.useFakeTimers();
+      const onChange = jest.fn();
+      function Shortened() {
+        const [data, setData] = React.useState(Array.from({ length: 60 }, (_, i) => i));
+        return (
+          <Picker
+            data={data}
+            defaultValue={10}
+            loop={false}
+            onChange={onChange}
+            onScrollEnd={() => setData(Array.from({ length: 10 }, (_, i) => i))}
+          />
+        );
+      }
+      const { container } = render(<Shortened />);
+      const listbox = container.querySelector<HTMLElement>('[role="listbox"]')!;
+      const frame = () =>
+        act(() => {
+          jest.advanceTimersByTime(16);
+        });
+      fireEvent.mouseDown(listbox, { clientY: 300 });
+      for (let step = 1; step <= 4; step++) {
+        frame();
+        fireEvent.mouseMove(window, { clientY: 300 - step * 60 });
+      }
+      fireEvent.mouseUp(window);
+      for (let f = 0; f < 400; f++) {
+        frame();
+      }
+      jest.useRealTimers();
+      expect(onChange).toHaveBeenLastCalledWith(9);
+      expect(selected(listbox)).toBe('9');
+    });
+
     it('keeps a single item on screen with the default loop', () => {
       const onChange = jest.fn();
       const { container } = render(<Picker data={['Only']} onChange={onChange} />);
