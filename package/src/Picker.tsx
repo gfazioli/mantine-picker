@@ -15,8 +15,8 @@ import {
   type StylesApiProps,
   type TextProps,
 } from '@mantine/core';
-import { useMergedRef, useUncontrolled } from '@mantine/hooks';
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useIsomorphicEffect, useMergedRef, useUncontrolled } from '@mantine/hooks';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { PickerGroup } from './PickerGroup';
 import { usePickerGroupContext } from './PickerGroup.context';
 import { PickerMediaVariables } from './PickerMediaVariables';
@@ -76,6 +76,20 @@ export interface PickerBaseProps<T = string | number> {
    * Callback function called when value changes (called in both controlled and uncontrolled mode)
    */
   onChange?: (value: T) => void;
+
+  /**
+   * Called when the wheel comes within `loadMoreThreshold` items of an edge, so the app can
+   * append (`'end'`) or prepend (`'start'`) items to `data`. It fires once per edge for each
+   * length of `data`, and only with `loop={false}`. The item on screen stays put when items
+   * are prepended.
+   */
+  onLoadMore?: (direction: 'start' | 'end') => void;
+
+  /**
+   * How many items from an edge `onLoadMore` is called
+   * @default 3
+   */
+  loadMoreThreshold?: number;
 
   /**
    * Called when any scroll interaction begins: drag, mouse wheel, keyboard nav, or programmatic animation.
@@ -378,6 +392,7 @@ const defaultProps: Partial<PickerProps> = {
   leftSectionWidth: 'auto',
   rightSectionWidth: 'auto',
   rotateY: 0,
+  loadMoreThreshold: 3,
 };
 
 // We are modifying the varsResolver to ensure it correctly sets the CSS variables.
@@ -429,6 +444,8 @@ export const Picker = polymorphicFactory<PickerFactory>((_props) => {
     defaultValue,
     name,
     onChange,
+    onLoadMore,
+    loadMoreThreshold,
     onScrollStart,
     onScrollEnd,
     hapticFeedback,
@@ -607,6 +624,13 @@ export const Picker = polymorphicFactory<PickerFactory>((_props) => {
   const currentPositionRef = useRef(currentPosition);
   currentPositionRef.current = currentPosition;
 
+  // The running animation loops (momentum, animateToPosition) outlive the render that started
+  // them: they read the data's current length and snap through the current snapAndNotify, and
+  // add positionShiftRef's growth to their own position when items are prepended mid-flight.
+  const dataLengthRef = useRef(data.length);
+  dataLengthRef.current = data.length;
+  const positionShiftRef = useRef(0);
+
   // State for animation
   const [isAnimating, setIsAnimating] = useState(false);
   const animationRef = useRef<number | null>(null);
@@ -720,6 +744,8 @@ export const Picker = polymorphicFactory<PickerFactory>((_props) => {
     },
     [disabled, loop, data, handleChange]
   );
+  const snapAndNotifyRef = useRef(snapAndNotify);
+  snapAndNotifyRef.current = snapAndNotify;
 
   // Function to animate to a specific position
   const animateToPosition = useCallback(
@@ -749,7 +775,8 @@ export const Picker = polymorphicFactory<PickerFactory>((_props) => {
       setIsAnimating(true);
 
       const startTime = performance.now();
-      const startPosition = currentPositionRef.current;
+      let startPosition = currentPositionRef.current;
+      let shiftSeen = positionShiftRef.current;
       const distance = Math.abs(clampedTargetPosition - startPosition);
 
       // Adjust duration based on distance - much shorter for small distances
@@ -760,6 +787,14 @@ export const Picker = polymorphicFactory<PickerFactory>((_props) => {
 
       // Animation function
       const animate = (time: number) => {
+        // Items prepended since the last frame move start and target with them.
+        const shift = positionShiftRef.current - shiftSeen;
+        if (shift !== 0) {
+          startPosition += shift;
+          clampedTargetPosition += shift;
+          shiftSeen = positionShiftRef.current;
+        }
+
         const elapsed = time - startTime;
         const progress = Math.min(elapsed / duration, 1);
 
@@ -783,14 +818,14 @@ export const Picker = polymorphicFactory<PickerFactory>((_props) => {
           setCurrentPosition(clampedTargetPosition);
 
           // Notify via onChange
-          snapAndNotify(Math.round(clampedTargetPosition));
+          snapAndNotifyRef.current(Math.round(clampedTargetPosition));
         }
       };
 
       // Start animation
       animationRef.current = requestAnimationFrame(animate);
     },
-    [isAnimating, loop, data.length, animationDuration, snapAndNotify]
+    [isAnimating, loop, data.length, animationDuration]
   );
 
   // Handle external value changes (controlled) or initial defaultValue (uncontrolled)
@@ -844,6 +879,55 @@ export const Picker = polymorphicFactory<PickerFactory>((_props) => {
     prevLoopRef.current = loop;
   }, [loop, handleChange, _value, data]);
 
+  // Keep the item on screen in place when `data` changes around it (onLoadMore prepending items
+  // at the start): shift the position by as many items as it moved, mid-drag or mid-momentum
+  // too. Without loop only; with loop the wheel is a ring and has no start to prepend to.
+  const prevDataRef = useRef(data);
+  useIsomorphicEffect(() => {
+    const prevData = prevDataRef.current;
+    prevDataRef.current = data;
+    if (prevData === data || loop || prevData.length === 0 || data.length === 0) {
+      return;
+    }
+    const anchorIndex = Math.max(
+      0,
+      Math.min(prevData.length - 1, Math.round(currentPositionRef.current))
+    );
+    const anchor = prevData[anchorIndex];
+    if (data[anchorIndex] === anchor) {
+      return;
+    }
+    const newIndex = data.indexOf(anchor);
+    if (newIndex === -1) {
+      return;
+    }
+    const shift = newIndex - anchorIndex;
+    positionShiftRef.current += shift;
+    lastMovePosition.current += shift;
+    currentPositionRef.current += shift;
+    setCurrentPosition((position) => position + shift);
+  }, [data, loop]);
+
+  // Ask for more items near an edge: once per edge for each length of data, so a consumer that
+  // has nothing more to add is not asked again until the data changes.
+  const roundedPosition = Math.round(currentPosition);
+  const loadMoreAskedRef = useRef({ start: -1, end: -1 });
+  useEffect(() => {
+    if (!onLoadMore || loop || data.length === 0) {
+      return;
+    }
+    const threshold = Math.max(0, loadMoreThreshold ?? 3);
+    const asked = loadMoreAskedRef.current;
+    if (roundedPosition <= threshold && asked.start !== data.length) {
+      asked.start = data.length;
+      onLoadMore('start');
+    }
+    if (roundedPosition >= data.length - 1 - threshold && asked.end !== data.length) {
+      asked.end = data.length;
+      onLoadMore('end');
+    }
+  }, [roundedPosition, data.length, loop, onLoadMore, loadMoreThreshold]);
+
   // Function to apply momentum scrolling
   const applyMomentum = useCallback(() => {
     if (velocityRef.current === 0 || disabled) {
@@ -856,8 +940,13 @@ export const Picker = polymorphicFactory<PickerFactory>((_props) => {
     let currentVelocity = velocityRef.current * (momentum || 0.95);
     let currentPos = currentPositionRef.current;
     let lastDirection = Math.sign(currentVelocity);
+    let shiftSeen = positionShiftRef.current;
 
     const momentumScroll = () => {
+      // Items prepended since the last frame move the wheel with them.
+      currentPos += positionShiftRef.current - shiftSeen;
+      shiftSeen = positionShiftRef.current;
+
       // Apply deceleration to velocity
       currentVelocity *= decelerationRate || 0.95;
 
@@ -867,7 +956,7 @@ export const Picker = polymorphicFactory<PickerFactory>((_props) => {
       // If loop is false, clamp the position and apply bounce effect
       if (!loop) {
         const minPos = 0;
-        const maxPos = data.length - 1;
+        const maxPos = dataLengthRef.current - 1;
 
         if (newPos < minPos) {
           // Bounce effect at the start
@@ -916,7 +1005,7 @@ export const Picker = polymorphicFactory<PickerFactory>((_props) => {
 
         // If loop is false, clamp the position
         if (!loop) {
-          roundedPosition = Math.max(0, Math.min(data.length - 1, roundedPosition));
+          roundedPosition = Math.max(0, Math.min(dataLengthRef.current - 1, roundedPosition));
         }
 
         // Set the position directly without animation
@@ -924,7 +1013,7 @@ export const Picker = polymorphicFactory<PickerFactory>((_props) => {
 
         // Update the DOM before calling onChange
         requestAnimationFrame(() => {
-          snapAndNotify(roundedPosition);
+          snapAndNotifyRef.current(roundedPosition);
         });
       }
 
@@ -934,7 +1023,7 @@ export const Picker = polymorphicFactory<PickerFactory>((_props) => {
 
     // Start momentum scrolling
     momentumAnimationRef.current = requestAnimationFrame(momentumScroll);
-  }, [disabled, momentum, decelerationRate, loop, data.length, snapAndNotify]);
+  }, [disabled, momentum, decelerationRate, loop]);
 
   // Clean up animation on unmount
   useEffect(() => {
@@ -1362,26 +1451,10 @@ export const Picker = polymorphicFactory<PickerFactory>((_props) => {
     snapAndNotify(clickedIndex);
   };
 
-  // Memoized continuous indices for smooth looping (fix #8: avoid allocation every render)
-  const flooredPosition = Math.floor(currentPosition);
-  const continuousIndices = useMemo(() => {
-    if (!loop || data.length <= 1) {
-      return Array.from({ length: data.length }, (_, i) => ({ dataIndex: i, virtualIndex: i }));
-    }
-
-    const duplicatesPerSide = Math.max(visibleCount * 2, data.length * 2);
-    const indices = [];
-
-    const startIndex = flooredPosition - duplicatesPerSide;
-    const endIndex = flooredPosition + duplicatesPerSide;
-
-    for (let i = startIndex; i <= endIndex; i++) {
-      const dataIndex = ((i % data.length) + data.length) % data.length;
-      indices.push({ dataIndex, virtualIndex: i });
-    }
-
-    return indices;
-  }, [loop, data.length, visibleCount, flooredPosition]);
+  // The data index of the item at the centre, for aria-activedescendant (items carry data ids).
+  const activeIndex = loop
+    ? ((Math.round(currentPosition) % data.length) + data.length) % data.length
+    : Math.max(0, Math.min(data.length - 1, Math.round(currentPosition)));
 
   // Render the items with enhanced handling for loop transitions and 3D effect
   const renderItems = () => {
@@ -1391,126 +1464,129 @@ export const Picker = polymorphicFactory<PickerFactory>((_props) => {
     // are the same for every item, so the per-item cost is one object spread, not a getStyles call.
     const itemStyles = getStyles('item');
 
-    // Calculate the range of indices to render
-    // We use exactly the number of visible items specified, plus a small buffer for smooth scrolling
-    const visibleRange = Math.max(
-      halfVisible + 1, // Add just 1 extra item on each side for smoother scrolling
-      Math.ceil(data.length / 2) // Keep this for small datasets
-    );
+    // Render only the window around the current position: the visible items plus two per side
+    // (anything further is clipped), so the DOM stays the same size however long `data` grows.
+    // With loop, virtual indices run past the ends and wrap onto the data.
+    const renderRange = halfVisible + 2;
+    const wraps = loop && data.length > 1;
+    const first = Math.ceil(currentPosition - renderRange);
+    const last = Math.floor(currentPosition + renderRange);
 
-    // Render each item in the visible range
-    for (const { dataIndex, virtualIndex } of continuousIndices) {
+    for (let virtualIndex = first; virtualIndex <= last; virtualIndex++) {
+      if (!wraps && (virtualIndex < 0 || virtualIndex >= data.length)) {
+        continue;
+      }
+      const dataIndex = wraps
+        ? ((virtualIndex % data.length) + data.length) % data.length
+        : virtualIndex;
+
       // Calculate the relative position from the current position
       const relativePos = virtualIndex - currentPosition;
+      // The item's offset from the centre, in item sizes: CSS multiplies it by
+      // --picker-item-height (or --picker-item-width), so a responsive size lays out right on
+      // the first paint.
+      const itemOffset = horizontal
+        ? `translateX(calc(var(--picker-item-width, 60px) * ${relativePos}))`
+        : `translateY(calc(var(--picker-item-height, 40px) * ${relativePos}))`;
 
-      // Only render items in the visible range
-      if (Math.abs(relativePos) <= visibleRange) {
-        // The item's offset from the centre, in item sizes: CSS multiplies it by
-        // --picker-item-height (or --picker-item-width), so a responsive size lays out right on
-        // the first paint.
-        const itemOffset = horizontal
-          ? `translateX(calc(var(--picker-item-width, 60px) * ${relativePos}))`
-          : `translateY(calc(var(--picker-item-height, 40px) * ${relativePos}))`;
+      // Calculate the distance from the center
+      const distanceFromCenter = Math.abs(relativePos);
+      const maxDistance = halfVisible;
 
-        // Calculate the distance from the center
-        const distanceFromCenter = Math.abs(relativePos);
-        const maxDistance = halfVisible;
+      // Calculate the normalized distance (0 to 1)
+      const normalizedDistance = Math.min(distanceFromCenter / maxDistance, 1);
 
-        // Calculate the normalized distance (0 to 1)
-        const normalizedDistance = Math.min(distanceFromCenter / maxDistance, 1);
+      // Check if this is the selected item
+      const isSelected = Math.round(currentPosition) === virtualIndex;
 
-        // Check if this is the selected item
-        const isSelected = Math.round(currentPosition) === virtualIndex;
+      // Get the minOpacity value, ensuring it's a number
+      const minOpacity = typeof minItemOpacity === 'number' ? minItemOpacity : 0.3;
 
-        // Get the minOpacity value, ensuring it's a number
-        const minOpacity = typeof minItemOpacity === 'number' ? minItemOpacity : 0.3;
+      // For selected item, always use opacity 1
+      // For non-selected items, calculate based on distance and minItemOpacity
+      let opacity;
+      if (isSelected) {
+        opacity = 1;
+      } else {
+        // Linear interpolation between 1 and minItemOpacity
+        opacity = minOpacity + (1 - minOpacity) * (1 - normalizedDistance);
+      }
 
-        // For selected item, always use opacity 1
-        // For non-selected items, calculate based on distance and minItemOpacity
-        let opacity;
-        if (isSelected) {
-          opacity = 1;
-        } else {
-          // Linear interpolation between 1 and minItemOpacity
-          opacity = minOpacity + (1 - minOpacity) * (1 - normalizedDistance);
-        }
+      // Calculate scale - enhanced to allow for more dramatic scaling
+      // For selected item, always use 1
+      const minScale = typeof minItemScale === 'number' ? minItemScale : 0.85;
+      const scale = isSelected ? 1 : minScale + (1 - minScale) * (1 - normalizedDistance);
 
-        // Calculate scale - enhanced to allow for more dramatic scaling
-        // For selected item, always use 1
-        const minScale = typeof minItemScale === 'number' ? minItemScale : 0.85;
-        const scale = isSelected ? 1 : minScale + (1 - minScale) * (1 - normalizedDistance);
+      // Calculate blur amount based on maxBlurAmount
+      // If maxBlurAmount is 0, no blur will be applied
+      const blurAmount =
+        maxBlurAmount && maxBlurAmount > 0 && !isSelected
+          ? `${normalizedDistance * maxBlurAmount}px`
+          : '0px';
 
-        // Calculate blur amount based on maxBlurAmount
-        // If maxBlurAmount is 0, no blur will be applied
-        const blurAmount =
-          maxBlurAmount && maxBlurAmount > 0 && !isSelected
-            ? `${normalizedDistance * maxBlurAmount}px`
-            : '0px';
+      // Use a stable key that includes both the data index and virtual index
+      const key = `item-${dataIndex}-${virtualIndex}`;
 
-        // Use a stable key that includes both the data index and virtual index
-        const key = `item-${dataIndex}-${virtualIndex}`;
+      // Build the transform style with 3D effects if enabled
+      let transform;
+      if (enable3D) {
+        // Let's increase the intensity of the 3D effect to make it more visible.
+        const zTranslation = enable3D ? Math.abs(relativePos) * -20 : 0; // Increased from -10 to -20
+        const rotationAngle = enable3D
+          ? -(relativePos * (maxRotation || 45)) / (cylinderRadius || 4)
+          : 0;
 
-        // Build the transform style with 3D effects if enabled
-        let transform;
-        if (enable3D) {
-          // Let's increase the intensity of the 3D effect to make it more visible.
-          const zTranslation = enable3D ? Math.abs(relativePos) * -20 : 0; // Increased from -10 to -20
-          const rotationAngle = enable3D
-            ? -(relativePos * (maxRotation || 45)) / (cylinderRadius || 4)
-            : 0;
+        // Vertical: a cylinder around the X axis. Horizontal: around the Y axis, where a
+        // positive angle turns the right edge away, so the sign flips.
+        const rotation = horizontal
+          ? `rotateY(${-rotationAngle}deg)`
+          : `rotateX(${rotationAngle}deg)`;
 
-          // Vertical: a cylinder around the X axis. Horizontal: around the Y axis, where a
-          // positive angle turns the right edge away, so the sign flips.
-          const rotation = horizontal
-            ? `rotateY(${-rotationAngle}deg)`
-            : `rotateX(${rotationAngle}deg)`;
-
-          transform = `
+        transform = `
             ${itemOffset}
             translateZ(${zTranslation}px)
             ${rotation}
             scale(${scale})
           `;
-        } else {
-          transform = `${itemOffset} scale(${scale})`;
-        }
-
-        items.push(
-          <Text
-            {...textProps}
-            span
-            key={key}
-            id={id ? `${id}-item-${dataIndex}` : undefined}
-            className={itemStyles.className}
-            role="option"
-            aria-selected={isSelected || undefined}
-            style={{
-              ...itemStyles.style,
-              transform,
-              opacity,
-              transition: isDragging || isWheeling || isMomentumScrolling ? 'none' : undefined,
-              filter: `blur(${blurAmount})`,
-              // Add pointer-events: none when opacity is very low to prevent clicking on nearly invisible items
-              // or when interaction is disabled
-              pointerEvents: opacity < 0.1 || disabled || readOnly ? 'none' : 'auto',
-              // For 3D effect
-              backfaceVisibility: enable3D ? 'hidden' : undefined,
-              transformStyle: enable3D ? 'preserve-3d' : undefined,
-            }}
-            data-selected={isSelected || undefined}
-            data-dragging={isDragging || undefined}
-            data-wheeling={isWheeling || undefined}
-            data-animating={isAnimating || undefined}
-            data-momentum={isMomentumScrolling || undefined}
-            data-disabled={disabled || undefined}
-            data-readonly={readOnly || undefined}
-            data-3d={enable3D || undefined}
-            onClick={() => handleItemClick(dataIndex, virtualIndex)}
-          >
-            {renderItem ? renderItem(data[dataIndex]) : data[dataIndex]}
-          </Text>
-        );
+      } else {
+        transform = `${itemOffset} scale(${scale})`;
       }
+
+      items.push(
+        <Text
+          {...textProps}
+          span
+          key={key}
+          id={id ? `${id}-item-${dataIndex}` : undefined}
+          className={itemStyles.className}
+          role="option"
+          aria-selected={isSelected || undefined}
+          style={{
+            ...itemStyles.style,
+            transform,
+            opacity,
+            transition: isDragging || isWheeling || isMomentumScrolling ? 'none' : undefined,
+            filter: `blur(${blurAmount})`,
+            // Add pointer-events: none when opacity is very low to prevent clicking on nearly invisible items
+            // or when interaction is disabled
+            pointerEvents: opacity < 0.1 || disabled || readOnly ? 'none' : 'auto',
+            // For 3D effect
+            backfaceVisibility: enable3D ? 'hidden' : undefined,
+            transformStyle: enable3D ? 'preserve-3d' : undefined,
+          }}
+          data-selected={isSelected || undefined}
+          data-dragging={isDragging || undefined}
+          data-wheeling={isWheeling || undefined}
+          data-animating={isAnimating || undefined}
+          data-momentum={isMomentumScrolling || undefined}
+          data-disabled={disabled || undefined}
+          data-readonly={readOnly || undefined}
+          data-3d={enable3D || undefined}
+          onClick={() => handleItemClick(dataIndex, virtualIndex)}
+        >
+          {renderItem ? renderItem(data[dataIndex]) : data[dataIndex]}
+        </Text>
+      );
     }
 
     return items;
@@ -1610,7 +1686,7 @@ export const Picker = polymorphicFactory<PickerFactory>((_props) => {
             tabIndex={disabled || readOnly ? -1 : 0}
             role="listbox"
             aria-orientation={horizontal ? 'horizontal' : 'vertical'}
-            aria-activedescendant={id ? `${id}-item-${Math.round(currentPosition)}` : undefined}
+            aria-activedescendant={id && data.length > 0 ? `${id}-item-${activeIndex}` : undefined}
             aria-disabled={disabled || undefined}
             aria-readonly={readOnly || undefined}
             data-animating={isAnimating || undefined}

@@ -657,4 +657,140 @@ describe('Picker', () => {
       expect(selected(listboxes(container)[0])).toBe('11');
     });
   });
+
+  describe('onLoadMore and the bounded render window (#27)', () => {
+    const range = (from: number, to: number) =>
+      Array.from({ length: to - from + 1 }, (_, i) => from + i);
+
+    const options = (container: HTMLElement) => container.querySelectorAll('[role="option"]');
+
+    const selected = (container: HTMLElement) =>
+      container.querySelector('[role="option"][data-selected]')?.textContent ?? null;
+
+    it('renders a window around the centre, not half the data', () => {
+      const { container } = render(
+        <Picker data={range(1, 1000)} defaultValue={500} visibleItems={5} loop={false} />
+      );
+      // 5 visible plus 2 per side
+      expect(options(container).length).toBeLessThanOrEqual(9);
+      expect(selected(container)).toBe('500');
+    });
+
+    it('keeps the window bounded with loop too, wrapping at the ends', () => {
+      const { container } = render(
+        <Picker data={range(1, 1000)} defaultValue={1} visibleItems={3} />
+      );
+      const texts = Array.from(options(container)).map((o) => o.textContent);
+      expect(texts.length).toBeLessThanOrEqual(7);
+      expect(texts).toContain('1000');
+      expect(texts).toContain('2');
+    });
+
+    it('asks for more once per edge and per data length', () => {
+      const onLoadMore = jest.fn();
+      // A harness keeps the Picker mounted: the helper's rerender recreates the tree.
+      function Harness() {
+        const [data, setData] = React.useState(range(1, 10));
+        const [, setTick] = React.useState(0);
+        return (
+          <>
+            <Picker data={data} defaultValue={9} loop={false} onLoadMore={onLoadMore} />
+            <button type="button" onClick={() => setTick((t) => t + 1)}>
+              same
+            </button>
+            <button type="button" onClick={() => setData((d) => [...d, 11])}>
+              longer
+            </button>
+          </>
+        );
+      }
+      const { getByRole } = render(<Harness />);
+      expect(onLoadMore).toHaveBeenCalledTimes(1);
+      expect(onLoadMore).toHaveBeenCalledWith('end');
+
+      fireEvent.click(getByRole('button', { name: 'same' }));
+      expect(onLoadMore).toHaveBeenCalledTimes(1);
+
+      fireEvent.click(getByRole('button', { name: 'longer' }));
+      expect(onLoadMore).toHaveBeenCalledTimes(2);
+    });
+
+    it('asks for the start edge and honours loadMoreThreshold', () => {
+      const onLoadMore = jest.fn();
+      render(
+        <Picker
+          data={range(1, 20)}
+          defaultValue={2}
+          loop={false}
+          loadMoreThreshold={1}
+          onLoadMore={onLoadMore}
+        />
+      );
+      expect(onLoadMore).toHaveBeenCalledWith('start');
+      expect(onLoadMore).not.toHaveBeenCalledWith('end');
+
+      const far = jest.fn();
+      render(
+        <Picker
+          data={range(1, 20)}
+          defaultValue={4}
+          loop={false}
+          loadMoreThreshold={2}
+          onLoadMore={far}
+        />
+      );
+      expect(far).not.toHaveBeenCalled();
+    });
+
+    it('never asks with loop', () => {
+      const onLoadMore = jest.fn();
+      render(<Picker data={range(1, 10)} defaultValue={1} onLoadMore={onLoadMore} />);
+      expect(onLoadMore).not.toHaveBeenCalled();
+    });
+
+    it('keeps the selected item in place when items are prepended', () => {
+      const onChange = jest.fn();
+      function Years() {
+        const [years, setYears] = React.useState(range(2000, 2010));
+        return (
+          <Picker
+            data={years}
+            value={2001}
+            loop={false}
+            animate={false}
+            onChange={onChange}
+            onLoadMore={(direction) => {
+              if (direction === 'start') {
+                setYears((current) => [...range(current[0] - 10, current[0] - 1), ...current]);
+              }
+            }}
+          />
+        );
+      }
+      const { container } = render(<Years />);
+      expect(selected(container)).toBe('2001');
+      const texts = Array.from(options(container)).map((o) => o.textContent);
+      expect(texts).toContain('2000');
+      expect(texts).toContain('1999');
+      expect(onChange).not.toHaveBeenCalled();
+    });
+
+    it('keeps an uncontrolled picker on its item when items are prepended', () => {
+      function Harness() {
+        const [data, setData] = React.useState(range(2000, 2010));
+        return (
+          <>
+            <Picker data={data} defaultValue={2005} loop={false} />
+            <button type="button" onClick={() => setData(range(1990, 2010))}>
+              prepend
+            </button>
+          </>
+        );
+      }
+      const { container, getByRole } = render(<Harness />);
+      expect(selected(container)).toBe('2005');
+      fireEvent.click(getByRole('button', { name: 'prepend' }));
+      expect(selected(container)).toBe('2005');
+    });
+  });
 });
