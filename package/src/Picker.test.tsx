@@ -543,6 +543,32 @@ describe('Picker', () => {
       jest.useRealTimers();
     });
 
+    // jsdom has no layout: the room is the DOM order, and the browser checks the widths.
+    it('lays the sections beside the wheel, not over its end items (#80)', () => {
+      const parts = (orientation: 'horizontal' | 'vertical') => {
+        const { container } = render(
+          <Picker
+            data={sampleData}
+            orientation={orientation}
+            leftSection={<span>L</span>}
+            rightSection={<span>R</span>}
+          />
+        );
+        const root = container.querySelector<HTMLElement>('.mantine-Picker-root')!;
+        return {
+          rootChildren: Array.from(root.children).map((child) => child.className.split(' ')[0]),
+          inWrapper: root.querySelectorAll('.mantine-Picker-wrapper .mantine-Picker-section')
+            .length,
+        };
+      };
+      expect(parts('horizontal')).toEqual({
+        rootChildren: ['section', 'wrapper', 'section'],
+        inWrapper: 0,
+      });
+      // The vertical sections still sit over the wheel's sides, inside the wrapper.
+      expect(parts('vertical')).toEqual({ rootChildren: ['wrapper'], inWrapper: 2 });
+    });
+
     it('is vertical by default', () => {
       const { container } = render(<Picker data={sampleData} />);
       expect(container.querySelector('.mantine-Picker-root')).toHaveAttribute(

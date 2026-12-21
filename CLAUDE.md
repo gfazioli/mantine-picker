@@ -109,7 +109,7 @@ Rollup bundles to dual ESM/CJS with `'use client'` banner. CSS modules hashed wi
 ### Styles API selectors
 Every selector goes through `getStyles`; the item entry is resolved once per render and spread into each item.
 - `root` — Outer container with perspective
-- `wrapper` — Holds highlight, mask, dividers, sections and container
+- `wrapper` — Holds highlight, mask, dividers and container, plus the sections when vertical (horizontal: the sections are the root's children, beside the wrapper, so they never cover the end items)
 - `section` — Left and right section
 - `container` — Inner scrollable area with 3D transforms
 - `item` — Individual picker item
