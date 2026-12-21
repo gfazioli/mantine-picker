@@ -60,7 +60,7 @@ In controlled mode a column's `data` can follow another column's value. Here a n
 
 <Demo data={demos.pickerGroupLinked} />
 
-When `data` changes under a picker at rest, the wheel never stays empty, with `loop` or without: a value still in the new `data` stays on screen, wherever the new `data` puts it. If the value is gone, the wheel keeps the item on screen, or, without `loop`, moves to the last item when it was past the new end, and `onChange` reports that item once. An uncontrolled group whose city column loses its city this way reports the city now on screen. With `loop`, a single item stays put: the wheel only turns when there are two items or more.
+When `data` changes under a picker at rest to a list that is not empty, the wheel never stays empty, with `loop` or without: a value still in the new `data` stays on screen, wherever the new `data` puts it. If the value is gone, the wheel keeps the item on screen, or, without `loop`, moves to the last item when it was past the new end, and `onChange` reports that item once. An uncontrolled group whose city column loses its city this way reports the city now on screen. With `loop`, a single item stays put: the wheel only turns when there are two items or more.
 
 ## Responsive sizes
 
