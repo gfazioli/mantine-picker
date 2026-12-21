@@ -18,6 +18,9 @@ export const PickerStylesApi: StylesApiData<PickerFactory> = {
       '--picker-height': 'Height of the picker: item height × visible items, computed in CSS',
       '--picker-item-height': 'Height of each item, set per breakpoint by `itemHeight`',
       '--picker-visible-items': 'Number of visible items, set per breakpoint by `visibleItems`',
+      '--picker-item-width':
+        'Width of each item when horizontal, set per breakpoint by `itemWidth`',
+      '--picker-width': 'Width of a horizontal picker: item width × visible items, computed in CSS',
       '--picker-animation-duration': 'Animation speed duration',
       '--picker-animation-easing': 'Animation easing',
       '--picker-perspective': 'Perspective for 3D effect',
@@ -34,6 +37,11 @@ export const PickerStylesApi: StylesApiData<PickerFactory> = {
     { modifier: 'data-readonly', selector: 'root', condition: '`readOnly` prop is `true`' },
     { modifier: 'data-3d', selector: 'root', condition: '`enable3D` prop is `true`' },
     { modifier: 'data-focused', selector: 'root', condition: 'Picker has focus' },
+    {
+      modifier: 'data-orientation',
+      selector: 'root',
+      condition: 'Value of the `orientation` prop: `vertical` or `horizontal`',
+    },
     { modifier: 'data-selected', selector: 'item', condition: 'Item is the selected one' },
     {
       modifier: 'data-dragging',

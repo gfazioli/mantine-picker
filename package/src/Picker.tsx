@@ -35,6 +35,8 @@ export type PickerCssVariables = {
     | '--picker-height'
     | '--picker-item-height'
     | '--picker-visible-items'
+    | '--picker-item-width'
+    | '--picker-width'
     | '--picker-animation-duration'
     | '--picker-animation-easing'
     | '--picker-perspective'
@@ -114,6 +116,20 @@ export interface PickerBaseProps<T = string | number> {
    * @default 40
    */
   itemHeight?: StyleProp<number>;
+
+  /**
+   * Direction the wheel scrolls in: `vertical` (a column) or `horizontal` (a row, dragged
+   * sideways, ArrowLeft and ArrowRight, the 3D cylinder turning around the vertical axis)
+   * @default "vertical"
+   */
+  orientation?: 'vertical' | 'horizontal';
+
+  /**
+   * Width of each item in pixels when `orientation="horizontal"`, or an object of values per
+   * breakpoint, resolved in CSS; `itemHeight` stays the height of the row
+   * @default 60
+   */
+  itemWidth?: StyleProp<number>;
 
   /**
    * Number of visible items, or an object of values per breakpoint,
@@ -324,6 +340,8 @@ const defaultProps: Partial<PickerProps> = {
   animationDuration: 300,
   loop: true,
   itemHeight: 40,
+  itemWidth: 60,
+  orientation: 'vertical',
   visibleItems: 3,
   preventPageScroll: true,
   disabled: false,
@@ -364,6 +382,8 @@ const varsResolver = createVarsResolver<PickerFactory>(
         '--picker-height': undefined,
         '--picker-item-height': undefined,
         '--picker-visible-items': undefined,
+        '--picker-item-width': undefined,
+        '--picker-width': undefined,
         '--picker-animation-duration': `${animationDuration || 300}ms`,
         '--picker-animation-easing': easingFunction || 'ease-out',
         '--picker-perspective': `${perspective || 300}px`,
@@ -397,6 +417,8 @@ export const Picker = polymorphicFactory<PickerFactory>((_props) => {
     easingFunction,
     loop,
     itemHeight,
+    itemWidth,
+    orientation,
     visibleItems,
     renderItem,
     preventPageScroll,
@@ -508,10 +530,15 @@ export const Picker = polymorphicFactory<PickerFactory>((_props) => {
   const responsiveClassName = useRandomClassName();
   const itemHeightPx = useResolvedSize(rootRef, itemHeight, '--picker-item-height', 40);
   const visibleCount = useResolvedSize(rootRef, visibleItems, '--picker-visible-items', 3);
+  const itemWidthPx = useResolvedSize(rootRef, itemWidth, '--picker-item-width', 60);
+  const horizontal = orientation === 'horizontal';
+  // Pixels per item along the scroll axis, for drag and wheel distances.
+  const itemSizePx = horizontal ? itemWidthPx : itemHeightPx;
 
   // State for tracking drag
   const [isDragging, setIsDragging] = useState(false);
-  const lastYRef = useRef(0);
+  // Last pointer coordinate on the scroll axis (clientY, or clientX when horizontal).
+  const lastPointRef = useRef(0);
   const velocityRef = useRef(0);
 
   // State for tracking momentum
@@ -913,7 +940,7 @@ export const Picker = polymorphicFactory<PickerFactory>((_props) => {
   const halfVisible = Math.floor(visibleCount / 2);
 
   // Shared drag start logic
-  const startDrag = (clientY: number) => {
+  const startDrag = (point: number) => {
     const isInteractionDisabled = disabled || readOnly;
     if (isAnimating || isInteractionDisabled || isMomentumScrolling) {
       return;
@@ -926,7 +953,7 @@ export const Picker = polymorphicFactory<PickerFactory>((_props) => {
     }
 
     setIsDragging(true);
-    lastYRef.current = clientY;
+    lastPointRef.current = point;
     velocityRef.current = 0;
     lastMoveTime.current = performance.now();
     lastMovePosition.current = currentPosition;
@@ -935,12 +962,12 @@ export const Picker = polymorphicFactory<PickerFactory>((_props) => {
   // Handle mouse down event
   const handleMouseDown = (e: React.MouseEvent) => {
     e.preventDefault();
-    startDrag(e.clientY);
+    startDrag(horizontal ? e.clientX : e.clientY);
   };
 
   // Handle touch start event
   const handleTouchStart = (e: React.TouchEvent) => {
-    startDrag(e.touches[0].clientY);
+    startDrag(horizontal ? e.touches[0].clientX : e.touches[0].clientY);
   };
 
   // Function to clamp position when loop is false
@@ -962,17 +989,17 @@ export const Picker = polymorphicFactory<PickerFactory>((_props) => {
 
   // Shared drag move logic (fix #4: eliminates mouse/touch duplication)
   const handleDragMove = useCallback(
-    (clientY: number) => {
+    (point: number) => {
       const isInteractionDisabled = disabled || readOnly;
       if (!isDragging || isInteractionDisabled) {
         return;
       }
 
       const currentTime = performance.now();
-      const deltaY = clientY - lastYRef.current;
+      const delta = point - lastPointRef.current;
       const timeDelta = currentTime - lastMoveTime.current;
 
-      const itemOffsetRatio = deltaY / itemHeightPx;
+      const itemOffsetRatio = delta / itemSizePx;
 
       setCurrentPosition((prev) => {
         let newPosition = prev - itemOffsetRatio;
@@ -989,9 +1016,9 @@ export const Picker = polymorphicFactory<PickerFactory>((_props) => {
         return newPosition;
       });
 
-      lastYRef.current = clientY;
+      lastPointRef.current = point;
     },
-    [isDragging, disabled, readOnly, itemHeightPx, clampPosition]
+    [isDragging, disabled, readOnly, itemSizePx, clampPosition]
   );
 
   // Shared drag end logic (fix #3: eliminates mouse/touch duplication)
@@ -1031,9 +1058,10 @@ export const Picker = polymorphicFactory<PickerFactory>((_props) => {
 
   // Add and remove event listeners
   useEffect(() => {
-    const onMouseMove = (e: MouseEvent) => handleDragMove(e.clientY);
+    const onMouseMove = (e: MouseEvent) => handleDragMove(horizontal ? e.clientX : e.clientY);
     const onMouseUp = () => handleDragEnd();
-    const onTouchMove = (e: TouchEvent) => handleDragMove(e.touches[0].clientY);
+    const onTouchMove = (e: TouchEvent) =>
+      handleDragMove(horizontal ? e.touches[0].clientX : e.touches[0].clientY);
     const onTouchEnd = () => handleDragEnd();
 
     if (isDragging) {
@@ -1049,7 +1077,7 @@ export const Picker = polymorphicFactory<PickerFactory>((_props) => {
       window.removeEventListener('touchmove', onTouchMove);
       window.removeEventListener('touchend', onTouchEnd);
     };
-  }, [isDragging, handleDragMove, handleDragEnd]);
+  }, [isDragging, horizontal, handleDragMove, handleDragEnd]);
 
   // Shared wheel-end snap logic (uses ref to avoid stale closure — fix #2)
   const wheelSnapToNearest = useCallback(() => {
@@ -1090,7 +1118,8 @@ export const Picker = polymorphicFactory<PickerFactory>((_props) => {
       setIsWheeling(true);
 
       let sensitivity = wheelSensitivity || 1;
-      let delta = e.deltaY;
+      // A horizontal wheel follows a sideways swipe, and a plain mouse wheel's deltaY too.
+      let delta = horizontal && Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
 
       // Normalize deltaMode (Firefox line mode, page mode)
       if (e.deltaMode === 1) {
@@ -1108,7 +1137,7 @@ export const Picker = polymorphicFactory<PickerFactory>((_props) => {
 
       // Update position directly for smooth scrolling
       setCurrentPosition((prev) => {
-        let newPosition = prev + (delta / itemHeightPx) * 0.08;
+        let newPosition = prev + (delta / itemSizePx) * 0.08;
 
         if (!loop) {
           if (newPosition < 0) {
@@ -1146,7 +1175,8 @@ export const Picker = polymorphicFactory<PickerFactory>((_props) => {
       isAnimating,
       disabled,
       readOnly,
-      itemHeightPx,
+      horizontal,
+      itemSizePx,
       wheelSensitivity,
       isMomentumScrolling,
       isWindows,
@@ -1182,31 +1212,24 @@ export const Picker = polymorphicFactory<PickerFactory>((_props) => {
         setIsMomentumScrolling(false);
       }
 
+      // One item back or forward: the arrows of the scroll axis.
+      const step =
+        e.key === (horizontal ? 'ArrowLeft' : 'ArrowUp')
+          ? -1
+          : e.key === (horizontal ? 'ArrowRight' : 'ArrowDown')
+            ? 1
+            : 0;
+      if (step !== 0) {
+        e.preventDefault();
+        let nextPosition = Math.round(currentPosition) + step;
+        if (!loop) {
+          nextPosition = Math.max(0, Math.min(data.length - 1, nextPosition));
+        }
+        animateToPosition(nextPosition);
+        return;
+      }
+
       switch (e.key) {
-        case 'ArrowUp': {
-          e.preventDefault();
-          // Calculate new position
-          let prevPosition = Math.round(currentPosition) - 1;
-          // If loop is false, clamp the position
-          if (!loop) {
-            prevPosition = Math.max(0, prevPosition);
-          }
-          // Animate to new position
-          animateToPosition(prevPosition);
-          break;
-        }
-        case 'ArrowDown': {
-          e.preventDefault();
-          // Calculate new position
-          let nextPosition = Math.round(currentPosition) + 1;
-          // If loop is false, clamp the position
-          if (!loop) {
-            nextPosition = Math.min(data.length - 1, nextPosition);
-          }
-          // Animate to new position
-          animateToPosition(nextPosition);
-          break;
-        }
         case 'Home':
           e.preventDefault();
           // Go to first item
@@ -1245,7 +1268,7 @@ export const Picker = polymorphicFactory<PickerFactory>((_props) => {
           break;
       }
     },
-    [currentPosition, data.length, loop, disabled, readOnly, animateToPosition]
+    [currentPosition, data.length, loop, disabled, readOnly, horizontal, animateToPosition]
   );
 
   // Handle focus
@@ -1332,9 +1355,12 @@ export const Picker = polymorphicFactory<PickerFactory>((_props) => {
 
       // Only render items in the visible range
       if (Math.abs(relativePos) <= visibleRange) {
-        // The item's offset from the centre, in item heights: CSS multiplies it by
-        // --picker-item-height, so a responsive height lays out right on the first paint.
-        const itemOffset = `calc(var(--picker-item-height, 40px) * ${relativePos})`;
+        // The item's offset from the centre, in item sizes: CSS multiplies it by
+        // --picker-item-height (or --picker-item-width), so a responsive size lays out right on
+        // the first paint.
+        const itemOffset = horizontal
+          ? `translateX(calc(var(--picker-item-width, 60px) * ${relativePos}))`
+          : `translateY(calc(var(--picker-item-height, 40px) * ${relativePos}))`;
 
         // Calculate the distance from the center
         const distanceFromCenter = Math.abs(relativePos);
@@ -1383,14 +1409,20 @@ export const Picker = polymorphicFactory<PickerFactory>((_props) => {
             ? -(relativePos * (maxRotation || 45)) / (cylinderRadius || 4)
             : 0;
 
+          // Vertical: a cylinder around the X axis. Horizontal: around the Y axis, where a
+          // positive angle turns the right edge away, so the sign flips.
+          const rotation = horizontal
+            ? `rotateY(${-rotationAngle}deg)`
+            : `rotateX(${rotationAngle}deg)`;
+
           transform = `
-            translateY(${itemOffset})
+            ${itemOffset}
             translateZ(${zTranslation}px)
-            rotateX(${rotationAngle}deg)
+            ${rotation}
             scale(${scale})
           `;
         } else {
-          transform = `translateY(${itemOffset}) scale(${scale})`;
+          transform = `${itemOffset} scale(${scale})`;
         }
 
         items.push(
@@ -1451,6 +1483,7 @@ export const Picker = polymorphicFactory<PickerFactory>((_props) => {
     <>
       <PickerMediaVariables
         itemHeight={itemHeight}
+        itemWidth={horizontal ? itemWidth : undefined}
         visibleItems={visibleItems}
         selector={`.${responsiveClassName}`}
       />
@@ -1469,6 +1502,7 @@ export const Picker = polymorphicFactory<PickerFactory>((_props) => {
         data-readonly={readOnly || undefined}
         data-focused={isFocused || undefined}
         data-3d={enable3D || undefined}
+        data-orientation={orientation}
         data-with-left-section={!!leftSection || undefined}
         data-with-right-section={!!rightSection || undefined}
         role="group"
@@ -1525,6 +1559,7 @@ export const Picker = polymorphicFactory<PickerFactory>((_props) => {
             onBlur={handleBlur}
             tabIndex={disabled || readOnly ? -1 : 0}
             role="listbox"
+            aria-orientation={horizontal ? 'horizontal' : 'vertical'}
             aria-activedescendant={id ? `${id}-item-${Math.round(currentPosition)}` : undefined}
             aria-disabled={disabled || undefined}
             aria-readonly={readOnly || undefined}

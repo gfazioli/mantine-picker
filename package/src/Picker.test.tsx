@@ -1,5 +1,5 @@
 import { render } from '@mantine-tests/core';
-import { act } from '@testing-library/react';
+import { act, fireEvent } from '@testing-library/react';
 import React from 'react';
 import { Picker } from './Picker';
 
@@ -420,6 +420,100 @@ describe('Picker', () => {
       const { container } = render(<Picker data={sampleData} itemHeight={44} visibleItems={5} />);
       expect(inlineStyles(container)).not.toContain('@media');
       expect(container.querySelectorAll('[role="option"]').length).toBeGreaterThan(0);
+    });
+  });
+
+  describe('horizontal orientation (#18)', () => {
+    const press = (container: HTMLElement, key: string) => {
+      const listbox = container.querySelector<HTMLElement>('[role="listbox"]')!;
+      fireEvent.keyDown(listbox, { key });
+      act(() => {
+        jest.advanceTimersByTime(1000);
+      });
+    };
+
+    beforeEach(() => {
+      jest.useFakeTimers();
+    });
+
+    afterEach(() => {
+      jest.useRealTimers();
+    });
+
+    it('is vertical by default', () => {
+      const { container } = render(<Picker data={sampleData} />);
+      expect(container.querySelector('.mantine-Picker-root')).toHaveAttribute(
+        'data-orientation',
+        'vertical'
+      );
+      expect(container.querySelector('[role="listbox"]')).toHaveAttribute(
+        'aria-orientation',
+        'vertical'
+      );
+      expect(inlineStyles(container)).not.toContain('--picker-item-width');
+    });
+
+    it('marks the root and the listbox horizontal and emits the item width', () => {
+      const { container } = render(
+        <Picker data={sampleData} orientation="horizontal" itemWidth={{ base: 50, sm: 72 }} />
+      );
+      expect(container.querySelector('.mantine-Picker-root')).toHaveAttribute(
+        'data-orientation',
+        'horizontal'
+      );
+      expect(container.querySelector('[role="listbox"]')).toHaveAttribute(
+        'aria-orientation',
+        'horizontal'
+      );
+      const css = inlineStyles(container);
+      expect(css).toContain('--picker-item-width: 50px');
+      expect(css).toMatch(/@media\s*\(min-width: 48em\)\s*\{[^@]*--picker-item-width: 72px/);
+    });
+
+    it('lays items along X and turns the 3D cylinder around Y', () => {
+      const { container } = render(
+        <Picker data={sampleData} orientation="horizontal" defaultValue="Cherry" />
+      );
+      const items = Array.from(container.querySelectorAll<HTMLElement>('[role="option"]'));
+      expect(items.length).toBeGreaterThan(1);
+      for (const item of items) {
+        expect(item.style.transform).toContain('translateX(calc(var(--picker-item-width');
+        expect(item.style.transform).toContain('rotateY(');
+        expect(item.style.transform).not.toContain('rotateX(');
+      }
+    });
+
+    it('moves with ArrowRight and ArrowLeft, not ArrowDown', () => {
+      const onChange = jest.fn();
+      const { container } = render(
+        <Picker
+          data={sampleData}
+          orientation="horizontal"
+          defaultValue="Banana"
+          loop={false}
+          onChange={onChange}
+        />
+      );
+      press(container, 'ArrowDown');
+      expect(onChange).not.toHaveBeenCalled();
+
+      press(container, 'ArrowRight');
+      expect(onChange).toHaveBeenLastCalledWith('Cherry');
+
+      press(container, 'ArrowLeft');
+      expect(onChange).toHaveBeenLastCalledWith('Banana');
+    });
+
+    it('keeps ArrowDown for the vertical wheel', () => {
+      const onChange = jest.fn();
+      const { container } = render(
+        <Picker data={sampleData} defaultValue="Banana" loop={false} onChange={onChange} />
+      );
+      press(container, 'ArrowRight');
+      expect(onChange).not.toHaveBeenCalled();
+
+      press(container, 'ArrowDown');
+      expect(onChange).toHaveBeenLastCalledWith('Cherry');
     });
   });
 });

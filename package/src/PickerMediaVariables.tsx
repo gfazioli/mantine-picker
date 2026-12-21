@@ -10,10 +10,11 @@ import {
 } from '@mantine/core';
 import React from 'react';
 
-type CssVariable = '--picker-item-height' | '--picker-visible-items';
+type CssVariable = '--picker-item-height' | '--picker-item-width' | '--picker-visible-items';
 
 interface PickerMediaVariablesProps {
   itemHeight: StyleProp<number> | undefined;
+  itemWidth: StyleProp<number> | undefined;
   visibleItems: StyleProp<number> | undefined;
   selector: string;
 }
@@ -23,11 +24,12 @@ const toUnitless = (value: number | undefined) => (value === undefined ? undefin
 
 /**
  * Emits the size variables of one Picker as a class rule plus one media query per breakpoint,
- * so a responsive `itemHeight` or `visibleItems` resolves in CSS (correct on the first paint,
+ * so a responsive `itemHeight`, `itemWidth` or `visibleItems` resolves in CSS (correct on the first paint,
  * no re-render on resize). `--picker-height` is derived from them in `Picker.module.css`.
  */
 export function PickerMediaVariables({
   itemHeight,
+  itemWidth,
   visibleItems,
   selector,
 }: PickerMediaVariablesProps) {
@@ -39,6 +41,7 @@ export function PickerMediaVariables({
     (v?: number) => string | undefined,
   ][] = [
     ['--picker-item-height', itemHeight, toPx],
+    ['--picker-item-width', itemWidth, toPx],
     ['--picker-visible-items', visibleItems, toUnitless],
   ];
 
