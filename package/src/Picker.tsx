@@ -23,6 +23,25 @@ import { PickerMediaVariables } from './PickerMediaVariables';
 import { useResolvedSize } from './use-resolved-size';
 import classes from './Picker.module.css';
 
+// Index arithmetic shared by the wheel: wrap into [0, length) in loop mode, clamp to it otherwise.
+const wrapIndex = (index: number, length: number) => ((index % length) + length) % length;
+const clampIndex = (index: number, length: number) => Math.max(0, Math.min(length - 1, index));
+
+// The pointer coordinate on the scroll axis.
+const axisPoint = (point: { clientX: number; clientY: number }, horizontal: boolean) =>
+  horizontal ? point.clientX : point.clientY;
+
+// Growth of the prepend shift since the previous call, for the loops that carry their own
+// position across frames (momentum, animateToPosition).
+function createShiftReader(shiftRef: React.RefObject<number>) {
+  let seen = shiftRef.current;
+  return () => {
+    const shift = shiftRef.current - seen;
+    seen = shiftRef.current;
+    return shift;
+  };
+}
+
 export type PickerStylesNames =
   | 'root'
   | 'wrapper'
@@ -548,18 +567,15 @@ export const Picker = polymorphicFactory<PickerFactory>((_props) => {
   // A named Picker inside a Picker.Group takes its value from the group's, unless it has its own
   // `value`, and reports each change to the group as well as to its own onChange.
   const groupName = group && name !== undefined ? name : undefined;
-  const valueFromGroup =
-    value === undefined && groupName !== undefined && groupName in group!.value
-      ? group!.value[groupName]
-      : undefined;
+  const groupValue = groupName !== undefined ? group?.value[groupName] : undefined;
   const [_value, handleChange] = useUncontrolled<any>({
-    value: value !== undefined ? value : valueFromGroup,
+    value: value !== undefined ? value : groupValue,
     defaultValue,
     finalValue: undefined,
     onChange: (next: any) => {
       onChange?.(next);
       if (groupName !== undefined) {
-        group!.onPickerChange(groupName, next);
+        group?.onPickerChange(groupName, next);
       }
     },
   });
@@ -577,16 +593,12 @@ export const Picker = polymorphicFactory<PickerFactory>((_props) => {
   const registerPicker = group?.registerPicker;
   const unregisterPicker = group?.unregisterPicker;
   useEffect(() => {
-    if (registerPicker && groupName !== undefined) {
-      registerPicker(groupName, shownItem);
-    }
-  }, [registerPicker, groupName, shownItem]);
-  useEffect(() => {
-    if (!unregisterPicker || groupName === undefined) {
+    if (!registerPicker || !unregisterPicker || groupName === undefined) {
       return undefined;
     }
+    registerPicker(groupName, shownItem);
     return () => unregisterPicker(groupName);
-  }, [unregisterPicker, groupName]);
+  }, [registerPicker, unregisterPicker, groupName, shownItem]);
 
   // Reference to the container element
   const containerRef = useRef<HTMLDivElement>(null);
@@ -595,12 +607,15 @@ export const Picker = polymorphicFactory<PickerFactory>((_props) => {
 
   // The sizes as numbers for the JS that needs them; a responsive prop is read back from CSS.
   const responsiveClassName = useRandomClassName();
-  const itemHeightPx = useResolvedSize(rootRef, itemHeight, '--picker-item-height', 40);
-  const visibleCount = useResolvedSize(rootRef, visibleItems, '--picker-visible-items', 3);
-  const itemWidthPx = useResolvedSize(rootRef, itemWidth, '--picker-item-width', 60);
   const horizontal = orientation === 'horizontal';
   // Pixels per item along the scroll axis, for drag and wheel distances.
-  const itemSizePx = horizontal ? itemWidthPx : itemHeightPx;
+  const itemSizePx = useResolvedSize(
+    rootRef,
+    horizontal ? itemWidth : itemHeight,
+    horizontal ? '--picker-item-width' : '--picker-item-height',
+    horizontal ? 60 : 40
+  );
+  const visibleCount = useResolvedSize(rootRef, visibleItems, '--picker-visible-items', 3);
 
   // State for tracking drag
   const [isDragging, setIsDragging] = useState(false);
@@ -691,7 +706,7 @@ export const Picker = polymorphicFactory<PickerFactory>((_props) => {
       }
 
       const currentRoundedPos = Math.round(currentPositionRef.current);
-      const currentDataIndex = ((currentRoundedPos % data.length) + data.length) % data.length;
+      const currentDataIndex = wrapIndex(currentRoundedPos, data.length);
 
       // Special handling for small arrays with loop enabled
       if (data.length <= visibleCount) {
@@ -735,8 +750,8 @@ export const Picker = polymorphicFactory<PickerFactory>((_props) => {
         return;
       }
       const realIndex = loop
-        ? ((roundedPosition % data.length) + data.length) % data.length
-        : Math.max(0, Math.min(data.length - 1, roundedPosition));
+        ? wrapIndex(roundedPosition, data.length)
+        : clampIndex(roundedPosition, data.length);
       if (!disabled) {
         handleChange(data[realIndex]);
       }
@@ -757,7 +772,7 @@ export const Picker = polymorphicFactory<PickerFactory>((_props) => {
       // If loop is false, clamp the target position to valid range
       let clampedTargetPosition = targetPosition;
       if (!loop) {
-        clampedTargetPosition = Math.max(0, Math.min(data.length - 1, targetPosition));
+        clampedTargetPosition = clampIndex(targetPosition, data.length);
       }
 
       // Cancel any ongoing animation
@@ -776,7 +791,7 @@ export const Picker = polymorphicFactory<PickerFactory>((_props) => {
 
       const startTime = performance.now();
       let startPosition = currentPositionRef.current;
-      let shiftSeen = positionShiftRef.current;
+      const readShift = createShiftReader(positionShiftRef);
       const distance = Math.abs(clampedTargetPosition - startPosition);
 
       // Adjust duration based on distance - much shorter for small distances
@@ -788,11 +803,10 @@ export const Picker = polymorphicFactory<PickerFactory>((_props) => {
       // Animation function
       const animate = (time: number) => {
         // Items prepended since the last frame move start and target with them.
-        const shift = positionShiftRef.current - shiftSeen;
+        const shift = readShift();
         if (shift !== 0) {
           startPosition += shift;
           clampedTargetPosition += shift;
-          shiftSeen = positionShiftRef.current;
         }
 
         const elapsed = time - startTime;
@@ -851,7 +865,7 @@ export const Picker = polymorphicFactory<PickerFactory>((_props) => {
 
     if (!loop) {
       const position = currentPositionRef.current;
-      const clampedPosition = Math.max(0, Math.min(data.length - 1, position));
+      const clampedPosition = clampIndex(position, data.length);
 
       if (clampedPosition !== position) {
         setCurrentPosition(clampedPosition);
@@ -912,7 +926,7 @@ export const Picker = polymorphicFactory<PickerFactory>((_props) => {
   // has nothing more to add is not asked again until the data changes. The position is read
   // from the ref: the render that brings prepended items still holds the old position, and the
   // anchoring effect above has already moved the ref past them.
-  const roundedPosition = Math.round(currentPosition);
+  const centredCell = Math.round(currentPosition);
   const loadMoreAskedRef = useRef({ start: -1, end: -1 });
   useEffect(() => {
     if (!onLoadMore || loop || data.length === 0) {
@@ -929,7 +943,7 @@ export const Picker = polymorphicFactory<PickerFactory>((_props) => {
       asked.end = data.length;
       onLoadMore('end');
     }
-  }, [roundedPosition, data.length, loop, onLoadMore, loadMoreThreshold]);
+  }, [centredCell, data.length, loop, onLoadMore, loadMoreThreshold]);
 
   // Function to apply momentum scrolling
   const applyMomentum = useCallback(() => {
@@ -943,12 +957,11 @@ export const Picker = polymorphicFactory<PickerFactory>((_props) => {
     let currentVelocity = velocityRef.current * (momentum || 0.95);
     let currentPos = currentPositionRef.current;
     let lastDirection = Math.sign(currentVelocity);
-    let shiftSeen = positionShiftRef.current;
+    const readShift = createShiftReader(positionShiftRef);
 
     const momentumScroll = () => {
       // Items prepended since the last frame move the wheel with them.
-      currentPos += positionShiftRef.current - shiftSeen;
-      shiftSeen = positionShiftRef.current;
+      currentPos += readShift();
 
       // Apply deceleration to velocity
       currentVelocity *= decelerationRate || 0.95;
@@ -1008,7 +1021,7 @@ export const Picker = polymorphicFactory<PickerFactory>((_props) => {
 
         // If loop is false, clamp the position
         if (!loop) {
-          roundedPosition = Math.max(0, Math.min(dataLengthRef.current - 1, roundedPosition));
+          roundedPosition = clampIndex(roundedPosition, dataLengthRef.current);
         }
 
         // Set the position directly without animation
@@ -1104,12 +1117,12 @@ export const Picker = polymorphicFactory<PickerFactory>((_props) => {
   // Handle mouse down event
   const handleMouseDown = (e: React.MouseEvent) => {
     e.preventDefault();
-    startDrag(horizontal ? e.clientX : e.clientY);
+    startDrag(axisPoint(e, horizontal));
   };
 
   // Handle touch start event
   const handleTouchStart = (e: React.TouchEvent) => {
-    startDrag(horizontal ? e.touches[0].clientX : e.touches[0].clientY);
+    startDrag(axisPoint(e.touches[0], horizontal));
   };
 
   // Function to clamp position when loop is false
@@ -1178,7 +1191,7 @@ export const Picker = polymorphicFactory<PickerFactory>((_props) => {
       let roundedPosition = Math.round(currentPositionRef.current);
 
       if (!loop) {
-        roundedPosition = Math.max(0, Math.min(data.length - 1, roundedPosition));
+        roundedPosition = clampIndex(roundedPosition, data.length);
       }
 
       if (roundedPosition !== currentPositionRef.current) {
@@ -1200,10 +1213,9 @@ export const Picker = polymorphicFactory<PickerFactory>((_props) => {
 
   // Add and remove event listeners
   useEffect(() => {
-    const onMouseMove = (e: MouseEvent) => handleDragMove(horizontal ? e.clientX : e.clientY);
+    const onMouseMove = (e: MouseEvent) => handleDragMove(axisPoint(e, horizontal));
     const onMouseUp = () => handleDragEnd();
-    const onTouchMove = (e: TouchEvent) =>
-      handleDragMove(horizontal ? e.touches[0].clientX : e.touches[0].clientY);
+    const onTouchMove = (e: TouchEvent) => handleDragMove(axisPoint(e.touches[0], horizontal));
     const onTouchEnd = () => handleDragEnd();
 
     if (isDragging) {
@@ -1228,7 +1240,7 @@ export const Picker = polymorphicFactory<PickerFactory>((_props) => {
     let roundedPosition = Math.round(currentPositionRef.current);
 
     if (!loop) {
-      roundedPosition = Math.max(0, Math.min(data.length - 1, roundedPosition));
+      roundedPosition = clampIndex(roundedPosition, data.length);
     }
 
     if (roundedPosition !== currentPositionRef.current) {
@@ -1355,17 +1367,13 @@ export const Picker = polymorphicFactory<PickerFactory>((_props) => {
       }
 
       // One item back or forward: the arrows of the scroll axis.
-      const step =
-        e.key === (horizontal ? 'ArrowLeft' : 'ArrowUp')
-          ? -1
-          : e.key === (horizontal ? 'ArrowRight' : 'ArrowDown')
-            ? 1
-            : 0;
+      const [back, forward] = horizontal ? ['ArrowLeft', 'ArrowRight'] : ['ArrowUp', 'ArrowDown'];
+      const step = e.key === back ? -1 : e.key === forward ? 1 : 0;
       if (step !== 0) {
         e.preventDefault();
         let nextPosition = Math.round(currentPosition) + step;
         if (!loop) {
-          nextPosition = Math.max(0, Math.min(data.length - 1, nextPosition));
+          nextPosition = clampIndex(nextPosition, data.length);
         }
         animateToPosition(nextPosition);
         return;
@@ -1387,7 +1395,7 @@ export const Picker = polymorphicFactory<PickerFactory>((_props) => {
           // Go up 5 items or to beginning
           let pageUpPosition = Math.round(currentPosition) - 5;
           if (loop) {
-            pageUpPosition = ((pageUpPosition % data.length) + data.length) % data.length;
+            pageUpPosition = wrapIndex(pageUpPosition, data.length);
           } else {
             pageUpPosition = Math.max(0, pageUpPosition);
           }
@@ -1399,7 +1407,7 @@ export const Picker = polymorphicFactory<PickerFactory>((_props) => {
           // Go down 5 items or to end
           let pageDownPosition = Math.round(currentPosition) + 5;
           if (loop) {
-            pageDownPosition = ((pageDownPosition % data.length) + data.length) % data.length;
+            pageDownPosition = wrapIndex(pageDownPosition, data.length);
           } else {
             pageDownPosition = Math.min(data.length - 1, pageDownPosition);
           }
@@ -1456,8 +1464,8 @@ export const Picker = polymorphicFactory<PickerFactory>((_props) => {
 
   // The data index of the item at the centre, for aria-activedescendant (items carry data ids).
   const activeIndex = loop
-    ? ((Math.round(currentPosition) % data.length) + data.length) % data.length
-    : Math.max(0, Math.min(data.length - 1, Math.round(currentPosition)));
+    ? wrapIndex(Math.round(currentPosition), data.length)
+    : clampIndex(Math.round(currentPosition), data.length);
 
   // Render the items with enhanced handling for loop transitions and 3D effect
   const renderItems = () => {
@@ -1479,9 +1487,7 @@ export const Picker = polymorphicFactory<PickerFactory>((_props) => {
       if (!wraps && (virtualIndex < 0 || virtualIndex >= data.length)) {
         continue;
       }
-      const dataIndex = wraps
-        ? ((virtualIndex % data.length) + data.length) % data.length
-        : virtualIndex;
+      const dataIndex = wraps ? wrapIndex(virtualIndex, data.length) : virtualIndex;
 
       // Calculate the relative position from the current position
       const relativePos = virtualIndex - currentPosition;

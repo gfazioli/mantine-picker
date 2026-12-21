@@ -34,7 +34,7 @@ export function useResolvedSize(
 
   useIsomorphicEffect(() => {
     const element = ref.current;
-    if (!responsive || !element || typeof window === 'undefined') {
+    if (!responsive || !element) {
       return undefined;
     }
 

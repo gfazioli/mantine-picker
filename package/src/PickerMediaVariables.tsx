@@ -26,8 +26,9 @@ const toUnitless = (value: number | undefined) => (value === undefined ? undefin
  * Emits the size variables of one Picker as a class rule plus one media query per breakpoint,
  * so a responsive `itemHeight`, `itemWidth` or `visibleItems` resolves in CSS (correct on the first paint,
  * no re-render on resize). `--picker-height` is derived from them in `Picker.module.css`.
+ * Memoised: the Picker re-renders on every frame of a drag, its size props do not change.
  */
-export function PickerMediaVariables({
+export const PickerMediaVariables = React.memo(function PickerMediaVariables({
   itemHeight,
   itemWidth,
   visibleItems,
@@ -71,4 +72,4 @@ export function PickerMediaVariables({
   }));
 
   return <InlineStyles styles={baseStyles} media={media} selector={selector} />;
-}
+});
