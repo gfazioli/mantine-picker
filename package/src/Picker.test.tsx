@@ -1298,6 +1298,47 @@ describe('Picker', () => {
       expect(onChange).toHaveBeenLastCalledWith({ city: 'Rome', minutes: '30' });
     });
 
+    it.each(['uncontrolled', 'controlled'])(
+      'drops the key of a column that unmounts, %s (#81)',
+      (mode) => {
+        const onChange = jest.fn();
+        function Removable() {
+          const [showMinutes, setShowMinutes] = React.useState(true);
+          const [value, setValue] = React.useState<Record<string, unknown>>({
+            hours: '10',
+            minutes: '30',
+          });
+          const control =
+            mode === 'controlled'
+              ? {
+                  value,
+                  onChange: (next: Record<string, unknown>) => {
+                    onChange(next);
+                    setValue(next);
+                  },
+                }
+              : { defaultValue: { hours: '10', minutes: '30' }, onChange };
+          return (
+            <>
+              <Picker.Group {...control}>
+                <Picker name="hours" data={hours} />
+                {showMinutes && <Picker name="minutes" data={minutes} />}
+              </Picker.Group>
+              <button type="button" onClick={() => setShowMinutes(false)}>
+                hide
+              </button>
+            </>
+          );
+        }
+        const { container, getByRole } = render(<Removable />);
+        press(listboxes(container)[0], 'ArrowDown');
+        expect(onChange).toHaveBeenLastCalledWith({ hours: '11', minutes: '30' });
+        fireEvent.click(getByRole('button', { name: 'hide' }));
+        press(listboxes(container)[0], 'ArrowUp');
+        expect(onChange).toHaveBeenLastCalledWith({ hours: '10' });
+      }
+    );
+
     it("reports a column's own value, not the group's, in onChange", () => {
       const onChange = jest.fn();
       const { container } = render(
