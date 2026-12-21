@@ -1525,6 +1525,23 @@ describe('Picker', () => {
     );
   });
 
+  describe('aria-describedby', () => {
+    // The group is described by every text it has: the description and the keyboard hint both.
+    it.each([
+      [{ description: 'Pick a fruit', keyboardHint: 'Use the arrow keys' }, 'p-description p-hint'],
+      [{ description: 'Pick a fruit' }, 'p-description'],
+      [{ keyboardHint: 'Use the arrow keys' }, 'p-hint'],
+      [{}, null],
+    ])('references %o', (props, ids) => {
+      const { container } = render(<Picker id="p" data={sampleData} {...props} />);
+      const group = container.querySelector('[role="group"]')!;
+      expect(group.getAttribute('aria-describedby')).toBe(ids);
+      for (const id of ids?.split(' ') ?? []) {
+        expect(container.querySelector(`#${id}`)).not.toBeNull();
+      }
+    });
+  });
+
   describe('option ids', () => {
     it('gives each item one id when a loop is shorter than the window', () => {
       const { container } = render(

@@ -1945,9 +1945,9 @@ export const Picker = polymorphicFactory<PickerFactory>((_props) => {
         role="group"
         aria-labelledby={label && id ? `${id}-label` : undefined}
         aria-describedby={
-          (description && id ? `${id}-description` : undefined) ||
-          (keyboardHint && id ? `${id}-hint` : undefined) ||
-          undefined
+          [description && id && `${id}-description`, keyboardHint && id && `${id}-hint`]
+            .filter(Boolean)
+            .join(' ') || undefined
         }
       >
         {/* Read by screen readers only. The module's class is applied outside the Styles API, so
