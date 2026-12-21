@@ -138,10 +138,13 @@ export const PickerGroup = factory<PickerGroupFactory>((_props) => {
   setGroupValueRef.current = setGroupValue;
 
   // What each named column shows: it fills the columns the value does not name yet, and it
-  // wins for a column with its own value, since that is what the column shows. Its keys are the
-  // mounted columns.
+  // wins for a column with its own value, since that is what the column shows.
   const shownRef = useRef<PickerGroupValue>({});
   const ownRef = useRef<PickerGroupValue>({});
+  // The names of the mounted columns. A column joins when it renders, before any effect of the
+  // commit that mounts it, so a change another column reports in that commit keeps its key; it
+  // leaves when it unmounts.
+  const columnsRef = useRef(new Set<string>());
 
   const onPickerChange = useCallback((name: string, pickerValue: unknown) => {
     // An undefined entry (a column whose data was empty when another changed) does not hide
@@ -155,9 +158,10 @@ export const PickerGroup = factory<PickerGroupFactory>((_props) => {
       ...ownRef.current,
       [name]: pickerValue,
     };
-    // One key per mounted column: a column that unmounted leaves the value, controlled or not.
+    // One key per mounted column, the one that changed among them: a column that unmounted
+    // leaves the value, controlled or not.
     const next = Object.fromEntries(
-      Object.entries(merged).filter(([key]) => key === name || key in shownRef.current)
+      Object.entries(merged).filter(([key]) => columnsRef.current.has(key))
     );
     latestValueRef.current = next;
     setGroupValueRef.current(next);
@@ -177,6 +181,14 @@ export const PickerGroup = factory<PickerGroupFactory>((_props) => {
     delete ownRef.current[name];
   }, []);
 
+  const joinGroup = useCallback((name: string) => {
+    columnsRef.current.add(name);
+  }, []);
+
+  const leaveGroup = useCallback((name: string) => {
+    columnsRef.current.delete(name);
+  }, []);
+
   const context = useMemo<PickerGroupContextValue>(
     () => ({
       value: groupValue,
@@ -184,10 +196,12 @@ export const PickerGroup = factory<PickerGroupFactory>((_props) => {
       onPickerChange,
       registerPicker,
       unregisterPicker,
+      joinGroup,
+      leaveGroup,
     }),
     // sharedKey stands for sharedProps, a new object on every render
     // oxlint-disable-next-line react-hooks/exhaustive-deps
-    [groupValue, sharedKey, onPickerChange, registerPicker, unregisterPicker]
+    [groupValue, sharedKey, onPickerChange, registerPicker, unregisterPicker, joinGroup, leaveGroup]
   );
 
   const withSeparator = separator !== undefined && separator !== null && separator !== false;
