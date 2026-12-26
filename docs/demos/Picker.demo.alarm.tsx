@@ -75,7 +75,7 @@ function Demo() {
   const [hour, setHour] = useState('07');
   const [minute, setMinute] = useState('30');
   const [period, setPeriod] = useState('AM');
-  const [armed, setArmed] = useState(null);
+  const [armed, setArmed] = useState<string | null>(null);
 
   const pickerProps = {
     w: 64,
@@ -98,10 +98,10 @@ function Demo() {
   return (
     <Stack align="center">
       <Group gap={4}>
-        <Picker {...pickerProps} loop data={HOURS} value={hour} onChange={setHour} hapticFeedback />
+        <Picker {...pickerProps} loop data={HOURS} value={hour} onChange={(value) => setHour(String(value))} hapticFeedback />
         <Text size="lg" fw={700}>:</Text>
-        <Picker {...pickerProps} loop data={MINUTES} value={minute} onChange={setMinute} hapticFeedback />
-        <Picker {...pickerProps} data={PERIODS} value={period} onChange={setPeriod} hapticFeedback />
+        <Picker {...pickerProps} loop data={MINUTES} value={minute} onChange={(value) => setMinute(String(value))} hapticFeedback />
+        <Picker {...pickerProps} data={PERIODS} value={period} onChange={(value) => setPeriod(String(value))} hapticFeedback />
       </Group>
       <Button onClick={setAlarm}>Set alarm</Button>
       <Text>{armed ? \`⏰ Alarm armed for \${armed}\` : 'No alarm set'}</Text>

@@ -149,7 +149,7 @@ const SLOT_DATA = ['🍒','🍋','🍊','🍉','🍇','🍓','🍈','🍌','🍍
 const TICK_MS = 120;
 const STOP_TIMES = [1500, 2200, 3000];
 
-function vibrate(duration) {
+function vibrate(duration: number | number[]) {
   if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
     navigator.vibrate(duration);
   }
@@ -159,8 +159,8 @@ function Demo() {
   const [values, setValues] = useState([SLOT_DATA[0], SLOT_DATA[1], SLOT_DATA[2]]);
   const [spinning, setSpinning] = useState(false);
   const [result, setResult] = useState('idle');
-  const intervalsRef = useRef([]);
-  const timersRef = useRef([]);
+  const intervalsRef = useRef<number[]>([]);
+  const timersRef = useRef<number[]>([]);
   const valuesRef = useRef(values);
   valuesRef.current = values;
 
@@ -181,7 +181,7 @@ function Demo() {
     const indices = values.map((v) => SLOT_DATA.indexOf(v));
 
     indices.forEach((_, slotIndex) => {
-      intervalsRef.current[slotIndex] = setInterval(() => {
+      intervalsRef.current[slotIndex] = window.setInterval(() => {
         indices[slotIndex] = (indices[slotIndex] + 1) % SLOT_DATA.length;
         setValues((prev) => {
           const next = [...prev];
@@ -192,7 +192,7 @@ function Demo() {
     });
 
     STOP_TIMES.forEach((stopAt, slotIndex) => {
-      timersRef.current[slotIndex] = setTimeout(() => {
+      timersRef.current[slotIndex] = window.setTimeout(() => {
         clearInterval(intervalsRef.current[slotIndex]);
         const finalIdx = Math.floor(Math.random() * SLOT_DATA.length);
         setValues((prev) => {

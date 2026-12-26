@@ -72,7 +72,7 @@ function Demo() {
         w={220}
         data={COLORS.map((c) => c.name)}
         value={name}
-        onChange={setName}
+        onChange={(value) => setName(String(value))}
         renderItem={(item) => {
           const color = COLORS.find((c) => c.name === item);
           return (
