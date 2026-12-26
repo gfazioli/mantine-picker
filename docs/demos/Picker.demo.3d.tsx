@@ -30,6 +30,11 @@ function Demo() {
 const code = `import { Picker } from '@gfazioli/mantine-picker';
 import { Group } from '@mantine/core';
 
+const months = [
+  'January', 'February', 'March', 'April', 'May', 'June',
+  'July', 'August', 'September', 'October', 'November', 'December',
+];
+
 function Demo() {
   return (
     <Group justify="center" gap={40}>

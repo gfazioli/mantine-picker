@@ -52,6 +52,11 @@ import { Picker } from '@gfazioli/mantine-picker';
 import { Badge, Group, Stack, Text } from '@mantine/core';
 import { useState } from 'react';
 
+const months = [
+  'January', 'February', 'March', 'April', 'May', 'June',
+  'July', 'August', 'September', 'October', 'November', 'December',
+];
+
 function Demo() {
   const [scrolling, setScrolling] = useState(false);
   const [eventCount, setEventCount] = useState({ start: 0, end: 0 });

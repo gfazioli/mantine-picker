@@ -53,7 +53,7 @@ function Demo() {
 
 const code = `
 import { useState } from 'react';
-import { Picker } from '@gfazioli/mantine-picker';
+import { Picker, PickerProps } from '@gfazioli/mantine-picker';
 import { Badge, Code, ColorSwatch, Group, Stack, Text } from '@mantine/core';
 
 function Demo(props: PickerProps) {

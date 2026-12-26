@@ -17,7 +17,7 @@ function Demo() {
 }
 
 const code = `
-import { Picker } from '@gfazioli/mantine-picker';
+import { Picker, PickerProps } from '@gfazioli/mantine-picker';
 import { Group, Stack } from '@mantine/core';
 
 function Demo(props: PickerProps) {
@@ -64,7 +64,7 @@ function DemoGroup() {
 }
 
 const codGroup = `
-import { Picker } from '@gfazioli/mantine-picker';
+import { Picker, PickerProps } from '@gfazioli/mantine-picker';
 import { Group, Stack, Text } from '@mantine/core';
 
 function Demo(props: PickerProps) {

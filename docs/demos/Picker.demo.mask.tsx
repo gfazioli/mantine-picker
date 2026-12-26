@@ -32,6 +32,8 @@ function Demo() {
 const code = `import { Picker } from '@gfazioli/mantine-picker';
 import { Group } from '@mantine/core';
 
+const data = Array.from({ length: 20 }, (_, i) => \`Item \${i + 1}\`);
+
 function Demo() {
   return (
     <Group justify="center" gap={40}>
