@@ -2,7 +2,7 @@
 
 > A Mantine component that allows you to create a picker effect with a list of elements.
 
-- Version: 3.2.1
+- Version: 3.2.2
 - Install: `npm install @gfazioli/mantine-picker`
 - Import: `import { Picker } from '@gfazioli/mantine-picker';`
 - Styles, required once at the root of the application, after `@mantine/core/styles.css`: `import '@gfazioli/mantine-picker/styles.css';`
